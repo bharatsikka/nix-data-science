@@ -12,7 +12,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A run on main finishes, so that what it compiled is kept.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -33,8 +34,7 @@ jobs:
             install_url: https://releases.nixos.org/nix/nix-2.35.6/install
             install_sha256: 6f7bf206efb54cd4941fb274930dbc74fdfc16fcb06757ef261c8d7d69cfd60e
     runs-on: ${{ matrix.runner }}
-    # The public cache has no R 4.4 and no pandas 3: they are compiled here.
-    timeout-minutes: 180
+    timeout-minutes: 210
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,4 +44,28 @@ jobs:
           # Empty for the action's own choice of Nix.
           install_url: ${{ matrix.install_url }}
           install_sha256: ${{ matrix.install_sha256 }}
-      - run: nix flake check --print-build-logs --keep-going
+      # The public cache has no R 4.4 and no pandas 3, for example. They are
+      # compiled here once, and then kept in GitHub's cache.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: nix-cache
+          key: nix-${{ matrix.system }}-
+          restore-keys: nix-${{ matrix.system }}-
+      - name: nix flake check
+        timeout-minutes: 180
+        run: |
+          mkdir -p nix-cache
+          nix flake check --print-build-logs --keep-going \
+            --extra-substituters "file://$PWD/nix-cache?trusted=true"
+      # Also after a failure: the next run need not compile the rest again.
+      - name: Collect what was compiled
+        id: compiled
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        run: |
+          python3 .github/nix-cache.py nix-cache ${{ matrix.system }}
+          echo "key=$(printf "%s\n" nix-cache/*.narinfo | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && steps.compiled.outcome == 'success' }}
+        with:
+          path: nix-cache
+          key: nix-${{ matrix.system }}-${{ steps.compiled.outputs.key }}
