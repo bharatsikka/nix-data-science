@@ -32,23 +32,26 @@ def narinfo(folder, path):
 
 
 def path_info(paths):
-    """What the Nix store knows about the paths; the form varies by Nix version."""
+    """What the Nix store knows about the paths."""
     info = json.loads(
-        run(*NIX, "path-info", "--json", "--stdin", input=lines(paths)) or "{}"
+        run(
+            *NIX,
+            "path-info",
+            "--json",
+            "--json-format",
+            "1",
+            "--stdin",
+            input=lines(paths),
+        )
+        or "{}"
     )
-    info = info.get("info", info)
-    return {
-        "/nix/store/" + pathlib.Path(path).name: entry
-        for path, entry in info.items()
-        if entry
-    }
+    return {path: entry for path, entry in info.items() if entry}
 
 
-def is_download(path, entry):
-    if pathlib.Path(path).name[33:].startswith(READY_MADE):
-        return True
-    names = [s if isinstance(s, str) else s["keyName"] for s in entry["signatures"]]
-    return any(name.startswith("cache.nixos.org-1") for name in names)
+def is_built(path, entry):
+    """Built by this run: not downloaded, and not installed along with Nix."""
+    name = pathlib.Path(path).name[33:]
+    return entry["ultimate"] and not name.startswith(READY_MADE)
 
 
 def main():
@@ -76,7 +79,7 @@ def main():
     built = [
         path
         for path, entry in path_info(here).items()
-        if not is_download(path, entry) and not entry.get("ca")
+        if is_built(path, entry) and not entry.get("ca")
     ]
 
     if built:
@@ -85,7 +88,7 @@ def main():
         closure = run("xargs", "nix-store", "-qR", input=lines(built)).split()
         left_out = []
         for path, entry in path_info(sorted(set(closure))).items():
-            if is_download(path, entry):
+            if not is_built(path, entry) and not narinfo(folder, path).exists():
                 left_out.append(narinfo(folder, path))
                 left_out[-1].write_text(
                     f"StorePath: {path}\nURL: nar/none.nar\nCompression: none\n"
