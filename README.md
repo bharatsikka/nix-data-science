@@ -336,6 +336,8 @@ nix fmt              # format
 
 CI runs the same check on all four systems.
 
+[AGENTS.md](AGENTS.md) has the workflow and the rules for changes.
+
 nixpkgs stays on 26.05, the last release that supports Intel Macs.
 
 See also [hermeval](https://github.com/bharatsikka/hermeval), where I use Nix
