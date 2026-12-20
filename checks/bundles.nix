@@ -1,0 +1,333 @@
+# What each bundle has to be able to do: shell scripts that run with only the
+# bundle on PATH.
+{ lib, pkgs }:
+let
+  # The build sandbox has no network, so Spark must not look up the machine's
+  # own name.
+  local = ''
+    export SPARK_LOCAL_IP=127.0.0.1 SPARK_LOCAL_HOSTNAME=localhost
+  '';
+in
+{
+  analysis-bundle = {
+    python = ''
+      python - <<'PY'
+      import pandas as pd
+      from scipy import stats
+
+      df = pd.DataFrame({"x": [1, 2, 3, 4], "y": [2, 4, 6, 8]})
+      assert stats.linregress(df.x, df.y).slope == 2
+      PY
+    '';
+
+    r = ''
+      Rscript - <<'RSCRIPT'
+      library(dplyr)
+      means <- mtcars |> group_by(cyl) |> summarise(mpg = mean(mpg))
+      stopifnot(nrow(means) == 3)
+
+      ggplot2::ggsave("plot.pdf", ggplot2::ggplot(mtcars, ggplot2::aes(wt, mpg)) + ggplot2::geom_point())
+      stopifnot(pdftools::pdf_info("plot.pdf")$pages == 1)
+
+      zoom <- ggmagnify::geom_magnify(from = c(3, 4, 15, 20), to = c(4, 5, 25, 33))
+      ggplot2::ggsave("zoom.pdf", ggplot2::ggplot(mtcars, ggplot2::aes(wt, mpg)) + ggplot2::geom_point() + zoom)
+      RSCRIPT
+    '';
+
+    # A Parquet file from Polars, read by DuckDB, Arrow, R and the terminal.
+    # BigQuery needs an account, so its clients are only loaded.
+    parquet = ''
+      python - <<'PY'
+      import duckdb
+      import polars as pl
+      import pyarrow.parquet as pq
+      from google.cloud import bigquery, bigquery_storage
+
+      pl.DataFrame({"x": [1, 2, 3]}).write_parquet("x.parquet")
+      assert duckdb.sql("select sum(x) from 'x.parquet'").fetchone()[0] == 6
+      assert pq.read_table("x.parquet").num_rows == 3
+      PY
+
+      Rscript - <<'RSCRIPT'
+      library(dplyr)
+      library(bigrquery)
+      stopifnot(sum(arrow::read_parquet("x.parquet")$x) == 6)
+
+      con <- DBI::dbConnect(duckdb::duckdb())
+      DBI::dbWriteTable(con, "cars", mtcars)
+      means <- tbl(con, "cars") |> group_by(cyl) |> summarise(mpg = mean(mpg, na.rm = TRUE))
+      stopifnot(inherits(means, "tbl_dbi"), nrow(collect(means)) == 3)
+      DBI::dbDisconnect(con, shutdown = TRUE)
+      RSCRIPT
+
+      pqrs rowcount x.parquet | grep -q 3
+      duckdb -c "select sum(x) as total from 'x.parquet'" | grep -q 6
+    '';
+
+    # Runs a notebook in each kernel, as JupyterLab would.
+    kernels = ''
+      notebook() {
+        cat > "$1.ipynb" <<JSON
+      {"nbformat": 4, "nbformat_minor": 5,
+       "metadata": {"kernelspec": {"name": "$1", "display_name": "$1", "language": "$2"}},
+       "cells": [{"cell_type": "code", "id": "a", "metadata": {}, "outputs": [],
+                  "execution_count": null, "source": "$3"}]}
+      JSON
+        jupyter nbconvert --to notebook --execute --stdout "$1.ipynb" > "$1.out"
+        grep -q "answer: 42" "$1.out"
+      }
+      notebook python3 python "print('answer:', 6 * 7)"
+      notebook ir R "cat('answer:', 6 * 7)"
+    '';
+
+  };
+
+  machine-learning-bundle = {
+    python = ''
+      python - <<'PY'
+      import sys
+
+      from sklearn.datasets import load_iris
+      from sklearn.linear_model import LogisticRegression
+
+      assert sys.version_info[:2] == (3, 14)
+      x, y = load_iris(return_X_y=True)
+      assert LogisticRegression(max_iter=1000).fit(x, y).score(x, y) > 0.9
+      PY
+    '';
+
+    r = ''
+      Rscript - <<'RSCRIPT'
+      library(glmnet, quietly = TRUE)
+      model <- ranger::ranger(Species ~ ., iris, seed = 1)
+      stopifnot(model$prediction.error < 0.1)
+      RSCRIPT
+    '';
+
+  };
+
+  minimal-bundle = {
+    python = "python -c 'import numpy, pandas'";
+  };
+
+  newer-pandas-bundle = {
+    # In pandas 3 text columns have a string type, not `object`.
+    python = ''
+      python - <<'PY'
+      import pandas as pd
+
+      assert pd.__version__ == "3.0.6", pd.__version__
+      assert pd.Series(["a", "b"]).dtype == "str"
+      PY
+    '';
+  };
+
+  older-ggplot2-bundle = {
+    # ggrepel depends on ggplot2, and has to get the same one.
+    r = ''
+      Rscript - <<'RSCRIPT'
+      library(ggrepel)
+      stopifnot(packageVersion("ggplot2") == "3.5.2", !isS4(ggplot()), is.list(ggplot()))
+      ggsave("plot.pdf", ggplot(mtcars, aes(wt, mpg, label = rownames(mtcars))) + geom_text_repel())
+      RSCRIPT
+    '';
+  };
+
+  older-r-bundle = {
+    r = ''
+      Rscript -e 'stopifnot(getRversion() == "4.4.3", jsonlite::fromJSON("[42]") == 42)'
+    '';
+  };
+
+  # Builds and checks a small package in each language, as its author would.
+  package-building-bundle = {
+    python = ''
+      mkdir -p demo/src/demo demo/tests && cd demo
+      cat > pyproject.toml <<'TOML'
+      [build-system]
+      requires = ["hatchling"]
+      build-backend = "hatchling.build"
+
+      [project]
+      name = "demo"
+      version = "1.0"
+      description = "A demo"
+      readme = "README.md"
+      TOML
+      echo "# demo" > README.md
+      cat > src/demo/__init__.py <<'PY'
+      """A demo."""
+
+
+      def double(x: int) -> int:
+          """Twice x."""
+          return 2 * x
+      PY
+      cat > tests/test_demo.py <<'PY'
+      from demo import double
+
+
+      def test_double() -> None:
+          assert double(21) == 42
+      PY
+
+      ruff check .
+      black --check .
+      mypy --strict src
+      interrogate --fail-under 100 src
+      PYTHONPATH=src pytest --cov=demo
+      python -m build --no-isolation
+      twine check --strict dist/*
+    '';
+
+    # With C code, so that the compiler is tested too.
+    r = ''
+      mkdir -p demo/R demo/src demo/tests/testthat
+      cat > demo/DESCRIPTION <<'DCF'
+      Package: demo
+      Title: A Demo
+      Version: 1.0
+      Authors@R: person("A", "Author", email = "author@example.org", role = c("aut", "cre"))
+      Description: Doubles a number, in C.
+      License: GPL-3
+      Encoding: UTF-8
+      Suggests: testthat (>= 3.0.0)
+      Config/testthat/edition: 3
+      DCF
+      echo "# Generated by roxygen2: do not edit by hand" > demo/NAMESPACE
+      cat > demo/R/double.R <<'R'
+      #' Twice a number
+      #'
+      #' @param x A number.
+      #' @return Twice `x`.
+      #' @useDynLib demo, .registration = TRUE
+      #' @export
+      double_it <- function(x) {
+        .Call(C_double_it, as.numeric(x))
+      }
+      R
+      cat > demo/src/double.c <<'C'
+      #include <Rinternals.h>
+      #include <R_ext/Rdynload.h>
+
+      static SEXP C_double_it(SEXP x) { return ScalarReal(2 * asReal(x)); }
+
+      static const R_CallMethodDef calls[] = {
+        {"C_double_it", (DL_FUNC) &C_double_it, 1},
+        {NULL, NULL, 0}
+      };
+
+      void R_init_demo(DllInfo *dll) {
+        R_registerRoutines(dll, NULL, calls, NULL, NULL);
+        R_useDynamicSymbols(dll, FALSE);
+      }
+      C
+      cat > demo/tests/testthat.R <<'R'
+      library(testthat)
+      library(demo)
+      test_check("demo")
+      R
+      cat > demo/tests/testthat/test-double.R <<'R'
+      test_that("it doubles", expect_equal(double_it(21), 42))
+      R
+
+      air format --check demo
+      Rscript - <<'RSCRIPT'
+      styler::style_pkg("demo", dry = "fail")
+      stopifnot(length(lintr::lint("demo/tests/testthat/test-double.R")) == 0)
+      devtools::document("demo")
+      stopifnot(file.exists("demo/man/double_it.Rd"))
+      rcmdcheck::rcmdcheck("demo", args = "--no-manual", error_on = "warning")
+      RSCRIPT
+    '';
+  };
+
+  spark-bundle = {
+    pyspark = local + ''
+      python - <<'PY'
+      from pyspark.sql import SparkSession
+
+      spark = SparkSession.builder.master("local[1]").getOrCreate()
+      assert spark.range(100).selectExpr("sum(id)").first()[0] == 4950
+
+      # Through Arrow, without falling back to the slow way.
+      spark.conf.set("spark.sql.execution.arrow.pyspark.enabled", True)
+      spark.conf.set("spark.sql.execution.arrow.pyspark.fallback.enabled", False)
+      assert spark.range(100).toPandas()["id"].sum() == 4950
+      spark.stop()
+      PY
+    '';
+
+    # nixpkgs' Spark has no Hive support, which sparklyr asks for by default.
+    # Builds on a Mac share localhost, so each run needs a port of its own.
+    sparklyr = local + ''
+      Rscript - <<'RSCRIPT'
+      library(sparklyr)
+      sc <- spark_connect(master = "local[1]", config = list(
+        sparklyr.connect.enablehivesupport = FALSE,
+        sparklyr.gateway.port = 10000 + Sys.getpid() %% 20000
+      ))
+      stopifnot(sdf_nrow(sdf_len(sc, 100)) == 100)
+      stopifnot(DBI::dbGetQuery(sc, "select 6 * 7 as answer")$answer == 42)
+      library(arrow, warn.conflicts = FALSE)
+      stopifnot(sum(dplyr::collect(sdf_len(sc, 100))$id) == 5050)
+      spark_disconnect(sc)
+      RSCRIPT
+    '';
+
+  };
+
+  workstation-bundle = {
+    # Runs a Python and an R block of an Org file, and loads Magit, which stops
+    # without git. PATH has none of them here, as when Emacs is started from a
+    # desktop, so Emacs must find the bundle's.
+    emacs = ''
+      cat > notes.org <<'ORG'
+      #+begin_src python :results output
+      import pandas
+      print("python:", 6 * 7)
+      #+end_src
+
+      #+begin_src R :results output
+      library(dplyr, warn.conflicts = FALSE)
+      cat("R:", 6 * 7)
+      #+end_src
+      ORG
+
+      emacs="$(command -v emacs)"
+      PATH=${lib.makeBinPath [ pkgs.coreutils ]}:/bin "$emacs" --batch notes.org --eval '
+        (progn
+          (dolist (library (list "ess-site" "magit" "markdown-mode" "nix-mode" "poly-R"))
+            (require (intern library)))
+          (org-babel-do-load-languages (quote org-babel-load-languages)
+                                       (quote ((python . t) (R . t))))
+          (setq org-confirm-babel-evaluate nil)
+          (org-babel-execute-buffer)
+          (save-buffer))'
+      grep -q "^: python: 42" notes.org
+      grep -q "^: R: 42" notes.org
+    '';
+
+    vscode = ''
+      grep -aq -- --disable-updates "$(command -v code)"
+      code --list-extensions > extensions
+      for extension in ms-python.python ms-toolsai.jupyter reditorsupport.r reditorsupport.r-syntax; do
+        grep -qi "^$extension$" extensions
+      done
+    '';
+
+  }
+  // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+    positron = ''
+      # The bundle's command starts the package's, which has the settings.
+      positron="$(grep -aoE '/nix/store/[^/]*-positron-[^/]*/bin/positron' "$(command -v positron)" | head -1)"
+      r="$(dirname "$positron")/../libexec/r/R"
+      # Positron accepts only R's shell script, not a compiled wrapper.
+      head -c 2 "$r" | grep -q '#!'
+      # With the libraries Positron gets, that R has the bundle's packages.
+      eval "$(grep '^export R_LIBS_SITE=' "$positron")"
+      "$r" --slave -e 'library(dplyr)'
+    '';
+
+  };
+}

@@ -1,0 +1,252 @@
+# From a bundle's lists to one package. The package also has `.shell`, for
+# `nix develop`, and `.pythonPackages` and `.rPackages`, the sets its
+# packages come from.
+{ pkgs }:
+bundle:
+let
+  inherit (pkgs) lib;
+  inherit (pkgs.stdenv.hostPlatform) isDarwin isLinux;
+
+  inherit
+    (lib.evalModules {
+      modules = [
+        ./options.nix
+        bundle
+      ];
+    })
+    config
+    ;
+
+  find =
+    what: set: name:
+    set.${name} or (throw "bundle ${config.name}: no ${what} named ${name}");
+
+  hasPython = config.python != null;
+  hasR = config.r != null;
+  hasJava = config.java != null;
+  hasPythonPackage = name: hasPython && builtins.elem name config.python.packages;
+  hasRPackage = name: hasR && builtins.elem name config.r.packages;
+
+  # An environment's interpreter, if it has the version the file says.
+  interpreterOf =
+    environment:
+    let
+      interpreter = pkgs.${environment.package};
+    in
+    if interpreter.version == environment.version then
+      interpreter
+    else
+      throw "environments/: ${environment.package} is ${interpreter.version}, not ${environment.version}";
+
+  # `replace.pandas = "pandas_3"` as an overlay.
+  replacements =
+    environment: final: _:
+    lib.mapAttrs (_: version: final.${version}) (environment.replace or { });
+
+  # Python: its own package set takes overlays. Without replacements it is
+  # nixpkgs' own, so the public cache has it.
+  pythonInterpreter =
+    let
+      environment = (import ../environments/python-environments.nix).${config.python.environment};
+      interpreter = interpreterOf environment;
+      self = interpreter.override {
+        inherit self;
+        packageOverrides = replacements environment;
+      };
+    in
+    if environment ? replace then self else interpreter;
+
+  python = pythonInterpreter.withPackages (
+    packages: map (find "Python package" packages) config.python.packages
+  );
+
+  # R: nixpkgs takes only a plain set of changes. `fix` gives them the same
+  # final and prev as overlays have, and passing R builds the packages for it.
+  rEnvironment = (import ../environments/r-environments.nix).${config.r.environment};
+  rInterpreter = interpreterOf rEnvironment;
+  rPackages =
+    let
+      packagesWith =
+        overrides:
+        pkgs.rPackages.override {
+          R = rInterpreter;
+          inherit overrides;
+        };
+      byName = import ./by-name.nix {
+        inherit lib;
+        callPackageFrom = packages: lib.callPackageWith (pkgs // packages);
+      };
+      changes = lib.composeManyExtensions [
+        (byName ../pkgs/r-packages/by-name)
+        (import ../overlays/r-overlays.nix pkgs)
+        (replacements rEnvironment)
+      ];
+    in
+    lib.fix (final: packagesWith (changes final (packagesWith { })));
+
+  r = pkgs.rWrapper.override {
+    R = rInterpreter;
+    packages = map (find "R package" rPackages) config.r.packages;
+    recommendedPackages = map (
+      package: rPackages.${lib.removePrefix "r-" (lib.getName package)}
+    ) pkgs.rWrapper.recommendedPackages;
+  };
+
+  # Java: nixpkgs' build of Azul's JDK, with the version and the download from
+  # the environment. The recipe is the same for every Java.
+  jdk =
+    let
+      environment = (import ../environments/java-environments.nix).${config.java.environment};
+      inherit (pkgs.stdenv.hostPlatform) system;
+    in
+    pkgs.zulu17.override {
+      gtkSupport = false;
+      dists.${system} = {
+        zuluVersion = environment.zulu;
+        jdkVersion = environment.version;
+        hash = environment.hashes.${system};
+      };
+    };
+
+  languages =
+    lib.optional hasPython python
+    ++ lib.optional hasR r
+    ++ lib.optional hasJava (pkgs.callPackage ../pkgs/java-bin.nix { inherit jdk; });
+
+  # Editors are set up for the bundle's languages. Every other tool is
+  # nixpkgs' own.
+  withExtensions =
+    vscode:
+    pkgs.vscode-with-extensions.override {
+      inherit vscode;
+      vscodeExtensions = map extension config.system.vscodeExtensions;
+    };
+
+  extension =
+    name:
+    if name == "reditorsupport.r" && hasR then
+      # nixpkgs writes the path of its plain R, which has none of the bundle's
+      # packages, into this extension, also for its terminal (radian).
+      pkgs.vscode-extensions.reditorsupport.r.override {
+        R = r;
+        radian = r;
+        inherit (rPackages) languageserver;
+      }
+    else
+      lib.attrByPath (lib.splitString "." name)
+        (throw "bundle ${config.name}: no VS Code extension named ${name}")
+        pkgs.vscode-extensions;
+
+  editors = {
+    emacs = (pkgs.emacsPackagesFor pkgs.emacs).withPackages (
+      packages: map (find "Emacs package" packages) config.system.emacsPackages
+    );
+    positron =
+      if hasR then
+        pkgs.positron.override { inherit r; }
+      else
+        throw "bundle ${config.name}: positron needs R in the bundle";
+    vscode = withExtensions pkgs.vscode;
+    vscodium = withExtensions pkgs.vscodium;
+  };
+
+  toolNames =
+    config.system.tools
+    ++ lib.optionals isLinux config.system.linux
+    ++ lib.optionals isDarwin config.system.darwin;
+  chosen = lib.partition (name: editors ? ${name}) toolNames;
+  tools = map (find "program" pkgs) chosen.wrong;
+
+  # Kernels are part of the bundle. Nothing is registered in the user's home
+  # directory, where a kernel outlives the environment it points to.
+  kernel = displayName: language: argv: {
+    inherit displayName language argv;
+    logo32 = null;
+    logo64 = null;
+  };
+  kernels = pkgs.jupyter-kernel.create {
+    definitions =
+      lib.optionalAttrs (hasPythonPackage "ipykernel") {
+        python3 = kernel "Python (${config.name})" "python" [
+          (lib.getExe python)
+          "-m"
+          "ipykernel_launcher"
+          "-f"
+          "{connection_file}"
+        ];
+      }
+      // lib.optionalAttrs (hasRPackage "IRkernel") {
+        ir = kernel "R (${config.name})" "R" [
+          "${r}/bin/R"
+          "--slave"
+          "-e"
+          "IRkernel::main()"
+          "--args"
+          "{connection_file}"
+        ];
+      };
+  };
+
+  variables =
+    lib.optionalAttrs (hasPythonPackage "jupyterlab") { JUPYTER_PATH = "${kernels}"; }
+    // lib.optionalAttrs hasJava { JAVA_HOME = "${jdk.home}"; }
+    # PySpark contains all of Spark, so sparklyr uses that copy too.
+    // lib.optionalAttrs (hasPythonPackage "pyspark") {
+      SPARK_HOME =
+        if hasJava then
+          "${pythonInterpreter.pkgs.pyspark}/${pythonInterpreter.sitePackages}/pyspark"
+        else
+          throw "bundle ${config.name}: pyspark needs Java in the bundle";
+    };
+
+  package = pkgs.symlinkJoin {
+    inherit (config) name;
+    paths = languages ++ map (name: editors.${name}) chosen.right ++ tools;
+    nativeBuildInputs = [ pkgs.makeBinaryWrapper ];
+
+    # The variables travel with the programs, so `nix run` and
+    # `nix profile install` behave like the shell.
+    postBuild = ''
+      for program in python python3 R Rscript jupyter jupyter-lab emacs code codium positron; do
+        [ -e "$out/bin/$program" ] || continue
+        target="$(readlink -f "$out/bin/$program")"
+        rm "$out/bin/$program"
+        arguments=(${
+          lib.concatStringsSep " " (
+            lib.mapAttrsToList (name: value: "--set-default ${name} ${lib.escapeShellArg value}") variables
+          )
+        })
+        # Editors look for languages and tools on PATH, and are often started
+        # where PATH has no bundle.
+        case "$program" in
+          emacs | code | codium | positron)
+            arguments+=(--prefix PATH : ${lib.escapeShellArg (lib.makeBinPath (languages ++ tools))})
+            ;;
+        esac
+        # VS Code's updater would replace the app inside the Nix store, where
+        # every other bundle uses the same copy. Positron's is off already.
+        case "$program" in
+          code | codium) arguments+=(--add-flags --disable-updates) ;;
+        esac
+        makeBinaryWrapper "$target" "$out/bin/$program" "''${arguments[@]}"
+      done
+    '';
+
+    passthru = {
+      inherit rPackages;
+      pythonPackages = pythonInterpreter.pkgs;
+      shell = pkgs.mkShellNoCC {
+        name = "${config.name}-shell";
+        packages = [ package ];
+        shellHook = lib.concatStrings (
+          lib.mapAttrsToList (name: value: ''
+            export ${name}="''${${name}:-${value}}"
+          '') variables
+        );
+      };
+    };
+
+    meta.platforms = lib.platforms.unix;
+  };
+in
+package

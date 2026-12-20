@@ -1,12 +1,13 @@
 {
-  description = "Typed, tested Nix bundles for data science in Python and R";
+  description = "Nix bundles for data science in Python and R";
 
-  # The last nixpkgs release that still supports Intel Macs. It also serves
-  # Apple silicon and Linux, so every system is pinned to one commit.
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
+  # The nixpkgs pin: the one commit every package comes from, on every system.
+  # To update it, see "Update the nixpkgs pin" in README.md. It stays on the
+  # nixpkgs-26.05-darwin branch, the last that supports Intel Macs.
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/e49322d1ec25b45f7c587c5fd69ac826d1a57dbc";
 
   outputs =
-    { self, nixpkgs }:
+    { nixpkgs, ... }:
     let
       inherit (nixpkgs) lib;
 
@@ -21,24 +22,10 @@
       eachSystem = f: lib.mapAttrs (_: f) all;
     in
     {
-      lib.mkBundle = import ./lib/mk-bundle.nix;
-
       overlays.default = import ./overlays;
-
-      packages = eachSystem ({ bundles, ... }: bundles // { default = bundles.analysis; });
-
-      devShells = eachSystem ({ shells, ... }: shells // { default = shells.analysis; });
-
-      checks = eachSystem (
-        { bundles, pkgs, ... }:
-        import ./checks { inherit bundles pkgs self; }
-      );
-
+      packages = eachSystem ({ bundles, ... }: bundles // { default = bundles.analysis-bundle; });
+      devShells = eachSystem ({ shells, ... }: shells // { default = shells.analysis-bundle; });
+      checks = eachSystem ({ checks, ... }: checks);
       formatter = eachSystem ({ pkgs, ... }: pkgs.nixfmt-tree);
-
-      templates.default = {
-        path = ./templates/project;
-        description = "A project with its own Python and R bundle";
-      };
     };
 }

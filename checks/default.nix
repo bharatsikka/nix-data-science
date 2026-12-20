@@ -1,127 +1,188 @@
 # Everything `nix flake check` runs.
 {
-  pkgs,
-  self,
   bundles,
+  mkBundle,
+  pkgs,
 }:
 let
   inherit (pkgs) lib;
-  mk = modules: self.lib.mkBundle { inherit pkgs modules; };
 
-  # name-test for every test a bundle declares.
-  bundleTests = lib.concatMapAttrs (
-    bundle: package: lib.mapAttrs' (test: lib.nameValuePair "${bundle}-${test}") package.tests
-  ) bundles;
+  # A script that runs with a bundle's programs on PATH.
+  run =
+    name: bundle: script:
+    pkgs.runCommand name
+      {
+        nativeBuildInputs = [ bundle ];
+        # Jupyter and Spark talk to themselves over localhost.
+        __darwinAllowLocalNetworking = true;
+      }
+      ''
+        export HOME="$TMPDIR/home"
+        mkdir -p "$HOME"
+        ${script}
+        touch "$out"
+      '';
 
-  # True when evaluating the bundle stops with an error.
-  refused = module: !(builtins.tryEval (mk [ module ]).drvPath).success;
+  # bundles.nix: `spark-bundle.pyspark` becomes the check spark-bundle-pyspark.
+  bundleChecks = lib.concatMapAttrs (
+    bundle:
+    lib.mapAttrs' (
+      test: script:
+      lib.nameValuePair "${bundle}-${test}" (run "${bundle}-${test}" bundles.${bundle} script)
+    )
+  ) (import ./bundles.nix { inherit lib pkgs; });
 
-  # What the builder promises, checked by evaluation alone.
-  promises = {
-    "a minimal bundle evaluates" =
-      !refused {
-        name = "minimal";
-        python.enable = true;
+  # Every environment loads the versions its file says.
+  pythonEnvironments = lib.mapAttrs' (
+    environment:
+    {
+      version,
+      replace ? { },
+      ...
+    }:
+    let
+      packages = builtins.attrNames replace;
+      bundle = mkBundle {
+        name = environment;
+        python = { inherit environment packages; };
       };
-    "a misspelt option is refused" = refused {
-      name = "typo";
-      pyhton.enable = true;
-    };
-    "a bad name is refused" = refused { name = "Not a name"; };
-    "Jupyter without Python is refused" = refused {
-      name = "jupyter-only";
-      jupyter.enable = true;
-    };
-    "Spark without Python is refused" = refused {
-      name = "spark-only";
-      r.enable = true;
-      spark.enable = true;
-    };
-    "modules merge their packages" =
-      let
-        merged = mk [
-          {
-            name = "merged";
-            python.enable = true;
-            python.packages = ps: [ ps.numpy ];
+    in
+    lib.nameValuePair "environment-${environment}" (
+      run "environment-${environment}" bundle ''
+        python - <<'PY'
+        import platform
+        from importlib.metadata import version
+
+        assert platform.python_version() == "${version}"
+        ${lib.concatMapStrings (name: ''
+          assert version("${name}") == "${bundle.pythonPackages.${replace.${name}}.version}"
+        '') packages}
+        PY
+      ''
+    )
+  ) (import ../environments/python-environments.nix);
+
+  rEnvironments = lib.mapAttrs' (
+    environment:
+    {
+      version,
+      replace ? { },
+      ...
+    }:
+    let
+      packages = builtins.attrNames replace;
+      bundle = mkBundle {
+        name = environment;
+        r = {
+          inherit environment;
+          packages = packages ++ [ "jsonlite" ];
+        };
+      };
+    in
+    lib.nameValuePair "environment-${environment}" (
+      run "environment-${environment}" bundle ''
+        Rscript - <<'RSCRIPT'
+        stopifnot(getRversion() == "${version}", jsonlite::fromJSON("[42]") == 42)
+        ${lib.concatMapStrings (name: ''
+          stopifnot(packageVersion("${name}") == "${bundle.rPackages.${replace.${name}}.version}")
+        '') packages}
+        # R packages work only with the minor version of R they were built for.
+        stopifnot(startsWith(installed.packages()[, "Built"], "${lib.versions.majorMinor version}"))
+        RSCRIPT
+      ''
+    )
+  ) (import ../environments/r-environments.nix);
+
+  javaEnvironments = lib.mapAttrs' (
+    environment:
+    { version, ... }:
+    lib.nameValuePair "environment-${environment}" (
+      run "environment-${environment}"
+        (mkBundle {
+          name = environment;
+          java = { inherit environment; };
+        })
+        ''
+          cat > Version.java <<'JAVA'
+          class Version {
+            public static void main(String[] arguments) {
+              System.out.println(System.getProperty("java.version"));
+            }
           }
-          { python.packages = ps: [ ps.pandas ]; }
-        ];
-        names = map lib.getName (merged.config.python.packages pkgs.python3Packages);
-      in
-      lib.all (name: lib.elem name names) [
-        "numpy"
-        "pandas"
-      ];
-    "an unknown environment is refused" = refused {
-      name = "unknown";
-      python.enable = true;
+          JAVA
+          javac Version.java
+          test "$(java Version)" = "${version}"
+        ''
+    )
+  ) (import ../environments/java-environments.nix);
+
+  # A mistake in a bundle has to stop the build.
+  refused = bundle: !(builtins.tryEval (mkBundle bundle).drvPath).success;
+  mistakes = {
+    "a misspelt name" = {
+      name = "bundle";
+      pyhton = { };
+    };
+    "an environment that does not exist" = {
+      name = "bundle";
       python.environment = "python27";
     };
-    "a bundle can define its own environment" =
-      !refused (
-        { pkgs, ... }:
-        {
-          name = "own-environment";
-          environments.python.mine = {
-            interpreter = pkgs.python313;
-            overlays = [ (_: prev: { mine = prev.numpy; }) ];
-          };
-          python = {
-            enable = true;
-            environment = "mine";
-            packages = ps: [ ps.mine ];
-          };
-        }
-      );
-    "extend changes the environment" =
-      (bundles.analysis.extend { python.environment = "python312"; }).config.python.environment
-      == "python312";
-    "the template evaluates" =
-      (builtins.tryEval (mk [ ../templates/project/bundle.nix ]).drvPath).success;
-  }
-  // everyEnvironment;
-
-  # Each environment in environments/ gives a bundle that evaluates.
-  everyEnvironment = lib.concatMapAttrs (
-    language: environments:
-    lib.mapAttrs' (
-      environment: _:
-      lib.nameValuePair "${language} environment ${environment} evaluates" (
-        !refused {
-          name = "environment";
-          ${language} = {
-            enable = true;
-            inherit environment;
-          };
-        }
-      )
-    ) environments
-  ) bundles.analysis.config.environments;
-
-  broken = builtins.attrNames (lib.filterAttrs (_: holds: !holds) promises);
+    "a Python package that does not exist" = {
+      name = "bundle";
+      python = {
+        environment = "python313";
+        packages = [ "pnadas" ];
+      };
+    };
+    "an R package that does not exist" = {
+      name = "bundle";
+      r = {
+        environment = "r45";
+        packages = [ "dpylr" ];
+      };
+    };
+    "PySpark without Java" = {
+      name = "bundle";
+      python = {
+        environment = "python313";
+        packages = [ "pyspark" ];
+      };
+    };
+    "Positron without R" = {
+      name = "bundle";
+      system.tools = [ "positron" ];
+    };
+  };
+  accepted = builtins.attrNames (lib.filterAttrs (_: bundle: !refused bundle) mistakes);
 in
-bundleTests
+bundleChecks
+// pythonEnvironments
+// rEnvironments
+// javaEnvironments
 // {
-  builder =
-    if broken == [ ] then
-      pkgs.runCommand "builder-promises" { } "touch $out"
+  mistakes =
+    if accepted == [ ] then
+      pkgs.runCommand "mistakes" { } "touch $out"
     else
-      throw "broken promises: ${lib.concatStringsSep ", " broken}";
+      throw "not refused: ${lib.concatStringsSep ", " accepted}";
 
   lint =
     pkgs.runCommand "lint"
       {
         nativeBuildInputs = [
+          pkgs.deadnix
           pkgs.nixfmt
           pkgs.statix
-          pkgs.deadnix
         ];
+        src = lib.fileset.toSource {
+          root = ../.;
+          fileset = lib.fileset.fileFilter (file: file.hasExt "nix") ../.;
+        };
       }
       ''
-        find ${self} -name '*.nix' -print0 | xargs -0 nixfmt --check
-        statix check ${self}
-        deadnix --fail ${self}
+        find "$src" -name '*.nix' -print0 | xargs -0 nixfmt --check
+        statix check "$src"
+        deadnix --fail "$src"
         touch "$out"
       '';
 }

@@ -1,7 +1,7 @@
 # Every bundle, without flakes:
 #
-#   nix-build -A spark
-#   nix-shell -A shells.spark
+#   nix-build -A spark-bundle
+#   nix-shell -A shells.spark-bundle
 #
 # flake.nix uses this file too, so both ways give the same store paths.
 {
@@ -30,20 +30,16 @@ let
   };
   inherit (pkgs) lib;
 
-  mkBundle = modules: import ./lib/mk-bundle.nix { inherit pkgs modules; };
+  mkBundle = import ./lib/make-bundle.nix { inherit pkgs; };
 
-  # Every file in bundles/ is a bundle; one that does not support the system
-  # is left out.
-  bundles = lib.filterAttrs (_: bundle: lib.meta.availableOn pkgs.stdenv.hostPlatform bundle) (
-    lib.mapAttrs' (file: _: {
-      name = lib.removeSuffix ".nix" file;
-      value = mkBundle [ (./bundles + "/${file}") ];
-    }) (builtins.readDir ./bundles)
+  # Every folder in bundles/ is a bundle.
+  bundles = lib.mapAttrs (name: _: mkBundle (import (./bundles + "/${name}"))) (
+    lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./bundles)
   );
 in
 bundles
 // {
-  inherit bundles pkgs mkBundle;
+  inherit bundles mkBundle pkgs;
   shells = lib.mapAttrs (_: bundle: bundle.shell) bundles;
-  tests = lib.mapAttrs (_: bundle: bundle.tests) bundles;
+  checks = import ./checks { inherit bundles mkBundle pkgs; };
 }

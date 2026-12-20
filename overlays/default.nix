@@ -1,13 +1,16 @@
-# The nixpkgs overlay: packages and interpreters, for every environment.
-# Overlays for one environment's packages are in python/ and r/.
-final: prev:
-let
-  inherit (final) lib;
-  inherit (final.stdenv) hostPlatform;
-in
-{
-  java-bin = final.callPackage ../pkgs/java-bin.nix { };
+# The nixpkgs overlay: programs, in alphabetical order. Python packages are
+# in python-overlays.nix, R packages in r-overlays.nix.
+final: prev: {
   positron = final.callPackage ../pkgs/positron.nix { r = final.rWrapper; };
+
+  # Reaches every Python, and the packages that depend on a changed one.
+  pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
+    (import ../lib/by-name.nix {
+      inherit (final) lib;
+      callPackageFrom = packages: packages.callPackage;
+    } ../pkgs/python-packages/by-name)
+    (import ./python-overlays.nix final)
+  ];
 
   # An older R, next to nixpkgs' own: the same build, from another source.
   R_4_4 = prev.R.overrideAttrs (
@@ -19,10 +22,4 @@ in
       };
     }
   );
-
-  # pythonPackagesExtensions reaches every interpreter (3.12, 3.13, 3.14),
-  # and the packages that depend on an overridden one see it too.
-  pythonPackagesExtensions =
-    prev.pythonPackagesExtensions
-    ++ lib.optional (hostPlatform.isDarwin && hostPlatform.isx86_64) (import ./python/intel-mac.nix);
 }

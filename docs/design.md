@@ -1,37 +1,30 @@
 # How it works, and why
 
-## From options to a package
+## From lists to a package
 
 ```text
-bundles/spark.nix ─┐
-environments/     ─┤
-lib/options.nix   ─┼─ evalModules ─ config ─┬─ the package (symlinkJoin)
-lib/features.nix  ─┘                        ├─ .shell  (nix develop)
-                                            └─ .tests  (nix flake check)
+bundles/spark-bundle/ ─┐
+environments/         ─┼─ lib/make-bundle.nix ─┬─ the package (symlinkJoin)
+overlays/             ─┘                       └─ .shell (nix develop)
 ```
 
-`mkBundle` ([lib/mk-bundle.nix](../lib/mk-bundle.nix)) evaluates the modules
-once and builds all three from the result, so the shell you work in and the
-package CI tests cannot differ.
-
-A feature such as `spark.enable` is itself a module
-([lib/features.nix](../lib/features.nix)) that only sets other options. It
-adds PySpark to `python.packages`, sparklyr to `r.packages`, and so on, and
-the module system merges that with what the bundle asks for. `python.packages`
-is a function, and functions returning lists merge too: the result calls each
-one and joins the lists.
+[lib/make-bundle.nix](../lib/make-bundle.nix) builds the package, and the shell
+contains that same package, so what you work in and what CI tests cannot
+differ. [lib/options.nix](../lib/options.nix) says what a bundle may contain;
+the NixOS module system compares the two before anything is built.
 
 ## Overlays for R packages
 
 Python's package set takes overlays. R's takes one plain set of replacements,
-with no `final` or `prev`. [lib/interpreters.nix](../lib/interpreters.nix)
-makes up the difference: it composes the overlays with
-`lib.composeManyExtensions`, ties `final` to the finished package set with
+with no `final` or `prev`. `make-bundle.nix` makes up the difference: it
+composes [overlays/r-overlays.nix](../overlays/r-overlays.nix) with the
+environment's `replace`, ties `final` to the finished package set with
 `lib.fix`, and hands nixpkgs the result. Passing a different R to the same
 function rebuilds the packages for that R.
 
-An environment without overlays stays exactly nixpkgs' own, so its packages
-come from the public cache.
+`replace.pandas = "pandas_3"` is an overlay as well:
+`final: prev: { pandas = final.pandas_3; }`. A Python environment without it
+stays nixpkgs' own, so its packages come from the public cache.
 
 ## Problems worth knowing about
 
@@ -96,6 +89,15 @@ On macOS the JDK's `bin` is a link into `Library/Java`, which `symlinkJoin`
 cannot merge with other `bin` folders. [pkgs/java-bin.nix](../pkgs/java-bin.nix)
 links the commands one by one.
 
+### Java and security updates
+
+OpenJDK has security releases four times a year, and nixpkgs does not bring
+them to every system at once: at this pin Linux has a newer Java 17 than Macs.
+[environments/java-environments.nix](../environments/java-environments.nix)
+therefore has the version and the hashes of the downloads itself, and
+`make-bundle.nix` passes them to nixpkgs' own recipe for Azul's builds. Java can
+then move without nixpkgs, and is the same on every system.
+
 ### Overriding Python packages
 
 `python3Packages.overrideScope` looks right but has no effect on
@@ -103,19 +105,25 @@ links the commands one by one.
 `pythonPackagesExtensions` reaches every interpreter, and the packages that
 depend on the changed one.
 
-Apache Arrow is marked broken on Intel Macs. Shiny and two of its
-dependencies need it, but only to test themselves, so
-[overlays/python/intel-mac.nix](../overlays/python/intel-mac.nix) skips those
-tests. The overlay adds it on Intel Macs alone: an override changes a
-package's hash, and applying it everywhere would make every system build
-packages that the public cache already has.
+### Apache Arrow on Intel Macs
+
+nixpkgs' Arrow library does not build on Intel Macs. The two overlay files take
+Apache's own builds there, of the version nixpkgs has elsewhere: the wheel for
+pyarrow, and the library that R's arrow would otherwise download while it
+installs.
+
+The public cache still has nothing for Intel Macs that needs Arrow, not even
+only to test itself. Those packages are built without their tests there. All of
+this applies to Intel Macs alone: an override changes a package's hash, and
+applying it everywhere would make every system build packages that the public
+cache already has.
 
 ### pdftools
 
 In this nixpkgs, R's pdftools stops at `No package 'poppler-data' found`:
 poppler's pkg-config file requires poppler-data's, which is not among the
-build's inputs. [overlays/r/pdftools.nix](../overlays/r/pdftools.nix) adds it to every R
-environment, and `analysis` has a test that reads a PDF.
+build's inputs. [overlays/r-overlays.nix](../overlays/r-overlays.nix) adds it
+for every R environment, and `analysis-bundle` has a test that reads a PDF.
 
 ## Limits
 
@@ -126,7 +134,7 @@ environment, and `analysis` has a test that reads a PDF.
   extensions, and the R that Positron is given.
 - Start the editors by their commands (`code`, `positron`). The apps in the
   bundle's `Applications` folder do not get the bundle's `PATH`.
-- Positron is set up for Macs only; on Linux, `workstation` has Emacs.
+- Positron is set up for Macs only; on Linux, `workstation-bundle` has Emacs.
 - Emacs comes with packages but no configuration: your own `init.el` applies.
 - The bundles are large: several gigabytes each, most of it shared between
   them.

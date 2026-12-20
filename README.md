@@ -1,201 +1,326 @@
 # nix-data-science
 
 Python, R, JupyterLab, Apache Spark, Emacs, VS Code and the Positron IDE as Nix
-bundles for Linux and macOS. Choose a ready-made bundle or declare your own in a few
-typed options. Choose the Python, the R and the package versions too: several
-environments live side by side, and overlays change single packages.
+bundles for Linux and macOS. A bundle is a folder with lists of packages. The
+Python, the R and the versions of single packages are yours to choose.
 
-```nix
-# bundles/my-project.nix
-{
-  name = "my-project";
-
-  python = {
-    enable = true;
-    environment = "python313-pandas3"; # Python 3.13, with pandas 3
-    packages = ps: [ ps.pandas ];
-  };
-  r = {
-    enable = true;
-    environment = "r45-ggplot2-3"; # R 4.5, with ggplot2 3.5
-    packages = rp: [ rp.ggplot2 ];
-  };
-  jupyter.enable = true; # with a kernel for each language above
-
-  tests.imports = "python -c 'import pandas'";
-}
-```
-
-That one file gives you a package, a development shell and a test.
+| To change | Edit |
+|---|---|
+| what is in a bundle | the lists in `bundles/<name>/` |
+| which Pythons there are | [environments/python-environments.nix](environments/python-environments.nix) |
+| which Rs there are | [environments/r-environments.nix](environments/r-environments.nix) |
+| which Javas there are, and their versions | [environments/java-environments.nix](environments/java-environments.nix) |
+| the version or the build of a Python package | [overlays/python-overlays.nix](overlays/python-overlays.nix) |
+| the version or the build of an R package | [overlays/r-overlays.nix](overlays/r-overlays.nix) |
+| a Python package nixpkgs does not have | a file in [pkgs/python-packages/by-name/](pkgs/python-packages/by-name) |
+| an R package nixpkgs does not have | a file in [pkgs/r-packages/by-name/](pkgs/r-packages/by-name) |
+| the nixpkgs everything comes from | the pin in [flake.nix](flake.nix), as [below](#update-the-nixpkgs-pin) |
 
 ## Build a bundle
 
-Every file in [bundles/](bundles) is a bundle, built by its name. With
-[flakes](https://nixos.wiki/wiki/Flakes), without cloning anything:
+With [flakes](https://nixos.wiki/wiki/Flakes), without cloning anything:
 
 ```sh
-nix develop github:bharatsikka/nix-data-science#analysis
+nix develop github:bharatsikka/nix-data-science#analysis-bundle
 ```
 
 ```sh
-nix shell github:bharatsikka/nix-data-science#spark -c pyspark
+nix shell github:bharatsikka/nix-data-science#spark-bundle -c pyspark
 ```
 
 Without flakes, from a clone:
 
 ```sh
-nix-build -A spark
+nix-build -A spark-bundle
 ```
 
 ```sh
-nix-shell -A shells.analysis
+nix-shell -A shells.analysis-bundle
 ```
 
 [flake.nix](flake.nix) gets everything from [default.nix](default.nix), so both
 ways build the same thing.
 
-| Bundle | What it has | It shows |
-|---|---|---|
-| `minimal` | Python with NumPy and pandas | the smallest bundle |
-| `analysis` (default) | Python (NumPy, pandas, SciPy, Matplotlib, Shiny), R (dplyr, ggplot2, readr, tidyr, R Markdown, pdftools), JupyterLab, pandoc, ruff | two languages in one notebook server |
-| `machine-learning` | scikit-learn on Python 3.14, ranger and glmnet in R, JupyterLab | a bundle on another Python |
-| `spark` | PySpark and sparklyr with Java 17 | one copy of Spark for both languages |
-| `workstation` | `analysis` with Emacs (ESS, Magit, Polymode for R Markdown, Markdown and Nix modes), VS Code (Python, Jupyter and R extensions), R package development tools, git, gh, jq, ripgrep; on Macs also Positron | a bundle that extends another |
-| `newer-pandas` | Python 3.13 with pandas 3 | a package newer than nixpkgs' |
-| `older-ggplot2` | R 4.5 with ggplot2 3.5 | a package older than nixpkgs' |
-| `older-r` | R 4.4 | an interpreter older than nixpkgs' |
+| Bundle | Python | R | Also |
+|---|---|---|---|
+| [analysis-bundle](bundles/analysis-bundle) (default) | 3.13: pandas, Polars, PyArrow, DuckDB, BigQuery, SciPy, Matplotlib, Shiny, ruff | 4.5: dplyr, dbplyr, DBI, arrow, DuckDB, bigrquery, ggplot2, tidyr, R Markdown, pdftools | JupyterLab with both languages, the `duckdb` and `pqrs` (Parquet) commands, pandoc |
+| [machine-learning-bundle](bundles/machine-learning-bundle) | 3.14: scikit-learn, pandas, Polars, PyArrow | 4.5: glmnet, ranger, dplyr, arrow | JupyterLab with both languages |
+| [package-building-bundle](bundles/package-building-bundle) | 3.13: ruff, black, mypy, interrogate, pytest, nox, Sphinx, build, twine | 4.5: devtools, roxygen2, testthat, lintr, styler, covr, pkgdown, rcmdcheck | air, uv, pre-commit, codespell, git, gh, a C compiler, what `R CMD check` needs |
+| [spark-bundle](bundles/spark-bundle) | 3.13: PySpark, pandas, PyArrow | 4.5: sparklyr, dplyr, dbplyr, DBI, arrow | one Spark for both, on Java 17 |
+| [workstation-bundle](bundles/workstation-bundle) | as `analysis-bundle`, pytest | as `analysis-bundle`, devtools, testthat, lintr | Emacs, VS Code, git, gh, jq, ripgrep; on Macs Positron |
+
+Four small ones each show one thing:
+
+| Bundle | It shows |
+|---|---|
+| [minimal-bundle](bundles/minimal-bundle) | the smallest bundle: Python with NumPy and pandas |
+| [newer-pandas-bundle](bundles/newer-pandas-bundle) | a package newer than nixpkgs': pandas 3 |
+| [older-ggplot2-bundle](bundles/older-ggplot2-bundle) | a package older than nixpkgs': ggplot2 3.5 |
+| [older-r-bundle](bundles/older-r-bundle) | an older interpreter: R 4.4 |
 
 They are for `x86_64-linux`, `aarch64-linux`, `aarch64-darwin` and
 `x86_64-darwin` (Intel Macs).
 
-### Your own
+## Make your own
 
-Add `bundles/<name>.nix` to a clone, `git add` it, and `nix build .#<name>`
-works. For a project of its own, in an empty folder:
+Copy a folder in `bundles/`, change the name and the lists, and `git add` it.
+`nix build .#<name>` then works.
 
-```sh
-nix flake init -t github:bharatsikka/nix-data-science
+```text
+bundles/my-bundle/
+├── default.nix           the name, and an environment for each language
+├── python-packages.nix   [ "numpy" "pandas" ]
+├── r-packages.nix        [ "dplyr" "ggplot2" ]
+└── system-packages.nix   { tools = [ "git" "vscode" ]; }
 ```
 
-To change an existing bundle without a file, extend it:
+```nix
+# bundles/my-bundle/default.nix
+{
+  name = "my-bundle";
 
-```sh
-nix-build -E '(import ./. { }).analysis.extend { python.environment = "python312"; }'
+  python = {
+    environment = "python313";
+    packages = import ./python-packages.nix;
+  };
+  r = {
+    environment = "r45";
+    packages = import ./r-packages.nix;
+  };
+  system = import ./system-packages.nix;
+}
 ```
+
+A bundle can also have Java: `java.environment = "java21";`. Leave out what you
+do not need. Names are those of
+[nixpkgs](https://search.nixos.org/packages). Some do more than add a package:
+
+| Name | In | What happens |
+|---|---|---|
+| `jupyterlab` | Python | finds the bundle's kernels |
+| `ipykernel`, `IRkernel` | Python, R | add a kernel for the language |
+| `pyspark` | Python | becomes the Spark of sparklyr too; needs `java.environment` |
+| `emacs`, `vscode`, `vscodium`, `positron` | tools | start with the bundle's Python, R and tools |
+
+`system-packages.nix` can also have `linux` and `darwin`, for tools on one of
+the two only, `emacsPackages` and `vscodeExtensions`. The
+[workstation-bundle](bundles/workstation-bundle/system-packages.nix) uses most of them.
 
 ## Choose the versions
 
-An **environment** is an interpreter and the overlays on its packages. Every
-file in [environments/](environments) is one, and a bundle picks one by name
-for each language.
+Every Python is in one file and every R in another, and a bundle picks one of
+each by name:
 
-| Environment | Interpreter | Changed by an overlay |
+```nix
+# environments/python-environments.nix
+python313 = {
+  package = "python313";
+  version = "3.13.15";
+};
+python313-pandas3 = {
+  package = "python313";
+  version = "3.13.15";
+  replace.pandas = "pandas_3";
+};
+```
+
+`pandas_3` comes from the overlay. All changes to Python packages are in that
+one file, in alphabetical order, and those to R packages in the other:
+
+```nix
+# overlays/python-overlays.nix
+pandas_3 = prev.pandas.overridePythonAttrs (old: rec {
+  version = "3.0.6";
+  src = pkgs.fetchFromGitHub { ... };
+});
+
+shiny = untestedOnIntelMacs prev.shiny;
+```
+
+- **The package's own name** (`shiny`) changes it in every environment.
+- **A name of its own** (`pandas_3`) adds a version beside nixpkgs' own. Only an
+  environment that asks for it with `replace` gets it.
+
+With `replace`, packages that depend on the changed one are built with it too:
+in `r45-ggplot2-3`, ggrepel gets ggplot2 3.5. Every other environment stays as
+it was, so pandas 2 and pandas 3 sit in one store without meeting.
+
+| Environment | Interpreter | Replaced |
 |---|---|---|
 | `python312` | Python 3.12 | |
-| `python313` (default) | Python 3.13 | |
-| `python314` | Python 3.14 | |
+| `python313` | Python 3.13 | |
 | `python313-pandas3` | Python 3.13 | pandas 2.3 → 3.0 |
-| `r45` (default) | R 4.5 | |
+| `python314` | Python 3.14 | |
+| `r44` | R 4.4, built from source in [overlays/default.nix](overlays/default.nix) | |
+| `r45` | R 4.5 | |
 | `r45-ggplot2-3` | R 4.5 | ggplot2 4.0 → 3.5 |
-| `r44` | R 4.4 | R itself, 4.5 → 4.4 |
+| `java17`, `java21`, `java25` | Java 17, 21 and 25 | |
 
-An **overlay** is a function from a package set to the changes you want. This
-is all it takes to replace pandas, in
-[overlays/python/pandas-3.nix](overlays/python/pandas-3.nix):
+To get the hash of another version:
 
-```nix
-pkgs: _: prev: {
-  pandas = prev.pandas.overridePythonAttrs (old: rec {
-    version = "3.0.6";
-    src = pkgs.fetchFromGitHub { ... };
-    dependencies = ...; # pandas 3 no longer needs pytz
-  });
-}
+```sh
+nix flake prefetch github:pandas-dev/pandas/v3.0.6
 ```
 
-and this makes it an environment:
-
-```nix
-{ pkgs, ... }:
-{
-  interpreter = pkgs.python313;
-  overlays = [ (import ../../overlays/python/pandas-3.nix pkgs) ];
-}
+```sh
+nix-prefetch-url https://cran.r-project.org/src/contrib/Archive/ggplot2/ggplot2_3.5.2.tar.gz
 ```
 
-Packages that depend on the changed one are built with it: in `r45-ggplot2-3`,
-ggrepel gets ggplot2 3.5 as well. Every other environment stays as it was, so
-pandas 2 and pandas 3 sit in the same store without meeting.
+The public cache has nothing for a replaced version or for R 4.4, so the first
+build compiles them and takes a while:
+[what is downloaded, and what is built](#what-is-downloaded-and-what-is-built).
 
-[Changing versions](docs/versions.md) goes through a newer package, an older
-one, another interpreter, and an environment defined inside a bundle.
+### Change the Java version
+
+Java has security releases several times a year. They are Azul's free builds of
+OpenJDK here, so a new one does not have to wait for nixpkgs:
+
+```nix
+# environments/java-environments.nix
+java17 = {
+  version = "17.0.21.1";
+  zulu = "17.70.201";
+  hashes = { ... }; # one for each system
+};
+```
+
+This prints the current builds of Java 17 for a system, each with its hash. Both
+numbers are in the file's name; take the highest:
+
+```sh
+curl -s "https://api.azul.com/metadata/v1/zulu/packages/?java_version=17&os=macos&arch=aarch64&archive_type=tar.gz&java_package_type=jdk&javafx_bundled=false&crac_supported=false&latest=true&release_status=ga&include_fields=sha256_hash" | jq -r '.[] | .download_url, .sha256_hash'
+```
+
+`os` is `macos` or `linux-glibc`, and `arch` is `aarch64` or `x64`. Every bundle
+with `java17` then gets the new one, and `nix flake check` confirms that it
+is the version that runs. To keep an old one as well, give it a name of its own.
+
+## Add a package nixpkgs does not have
+
+Put it in a file with its name, and write that name in a bundle's list:
+
+```text
+pkgs/
+├── python-packages/by-name/interrogate.nix
+└── r-packages/by-name/ggmagnify.nix
+```
+
+Every file there is a package in every environment, built for that
+environment's Python or R. There is no list to keep up to date.
+
+## What is downloaded, and what is built
+
+Nix downloads a package from the public cache, cache.nixos.org, if it has exactly
+that build, and builds it on your machine if not. At the pin in this repository:
+
+| From | What |
+|---|---|
+| the public cache, on all four systems | Python 3.12, 3.13 and 3.14, R 4.5.3, Emacs, and most Python packages and tools, such as NumPy, pandas 2.3, Polars, PySpark, JupyterLab and ruff |
+| its maker, ready-made | Java (Azul), VS Code (Microsoft), Positron (Posit, on Macs); on Intel Macs also Arrow (Apache) |
+| your machine, on every system | R 4.4.3 and its packages, pandas 3.0.6, ggplot2 3.5.2, interrogate, ggmagnify, and the R packages the cache does not have, among them arrow, duckdb, DBI, dbplyr and sparklyr |
+| your machine, on Macs | more of the R packages: the cache has fewer for Macs |
+| your machine, on Intel Macs | DuckDB for Python, and the BigQuery client, Shiny and narwhals, without their tests |
+
+For each bundle, on a machine that has nothing yet:
+
+| Bundle | Download (x86 Linux) | Built on Linux | Built on Macs |
+|---|---|---|---|
+| minimal-bundle | 0.3 GB | nothing to compile | nothing to compile |
+| analysis-bundle | 1.4 GB | 19 R packages | 44 R packages; on Intel also the Python ones above |
+| machine-learning-bundle | 1.3 GB | 6 R packages | 12 R packages |
+| package-building-bundle | 1.2 GB | 27 R packages, interrogate | 46 R packages, interrogate |
+| spark-bundle | 1.7 GB | 7 R packages | 16 R packages |
+| workstation-bundle | 1.8 GB | 38 R packages, Emacs packages | 77 R packages, Emacs packages; on Intel also the Python ones above |
+| newer-pandas-bundle | 0.3 GB | pandas 3 | pandas 3 |
+| older-ggplot2-bundle | 0.9 GB | 2 R packages | 10 R packages |
+| older-r-bundle | 1.1 GB | R 4.4 and 16 packages | R 4.4 and 16 packages |
+
+Most take seconds to a minute. The long ones are R 4.4, pandas 3, and arrow and
+duckdb for R. Each is built once, and then shared by every bundle that uses it.
+
+This was measured in December 2026, for nixpkgs `e49322d`. Another pin, another
+version or a change in an overlay gives other builds, which the cache may or may
+not have. To see what a bundle would download and build on your machine, without
+doing it:
+
+```sh
+nix build --dry-run github:bharatsikka/nix-data-science#analysis-bundle
+```
+
+## Update the nixpkgs pin
+
+One line in [flake.nix](flake.nix) names the nixpkgs commit that every package
+comes from:
+
+```nix
+inputs.nixpkgs.url = "github:NixOS/nixpkgs/e49322d1ec25b45f7c587c5fd69ac826d1a57dbc";
+```
+
+1. Find the newest commit:
+
+   ```sh
+   git ls-remote https://github.com/NixOS/nixpkgs nixpkgs-26.05-darwin
+   ```
+
+2. Put it in that line, and write it to `flake.lock`, which `default.nix` reads:
+
+   ```sh
+   nix flake lock
+   ```
+
+3. Build and test everything with it:
+
+   ```sh
+   nix flake check -L
+   ```
+
+If the new nixpkgs has another Python or R, the build stops and says which, for
+example `python313 is 3.13.16, not 3.13.15`. Change the version in
+`environments/` and check again. An update cannot change an interpreter
+unnoticed.
 
 ## What is interesting here
 
-- **Bundles are modules.** The NixOS module system works outside NixOS too.
-  It checks types, merges modules (`workstation` imports `analysis` and adds
-  to it), and answers `pyhton.enable` with "Did you mean `python`?".
-  [lib/options.nix](lib/options.nix), [lib/mk-bundle.nix](lib/mk-bundle.nix)
-- **Python and R work the same way.** nixpkgs has no `final: prev:` overlays
-  for R packages. A few lines add them, for any R.
-  [lib/interpreters.nix](lib/interpreters.nix)
+- **Python and R work the same way.** nixpkgs has no `final: prev:` overlays for
+  R packages. A few lines in [lib/make-bundle.nix](lib/make-bundle.nix) add
+  them, for any R.
+- **Mistakes stop the build.** The NixOS module system checks each bundle, and
+  works outside NixOS too: `pyhton` is refused with a hint at `python`. So are
+  an unknown package, and an interpreter of another version than the file says.
 - **Every bundle is tested by using it.** `nix flake check` runs a notebook in
-  the Python and the R kernel, starts Spark from both languages, has Emacs run
-  an Org file with Python and R blocks, and checks that the version a bundle
-  promises is the one it loads.
-- **The builder's refusals are tested as well.** Evaluation tests check that a
-  bad bundle stops with an error. [checks/default.nix](checks/default.nix)
+  each kernel, starts Spark from both languages, builds and checks a package in
+  each, and has Emacs run an Org file
+  with Python and R blocks. Every environment has to load the versions it names.
 - **Nothing is registered in your home directory.** Jupyter kernels and Spark's
   settings are part of the bundle, so two bundles never mix and removing one
   leaves nothing behind.
-- **Overrides are as narrow as the problem.** A fix for Intel Macs does not
-  change a single store path elsewhere, so other systems keep using the public
-  binary cache.
+- **Changes are as narrow as the problem.** A fix for Intel Macs does not change
+  a single store path elsewhere, so other systems keep using the public cache.
 - **Unfree software is allowed by name.** There are two exceptions, VS Code and
   Positron. Both are downloaded from their makers, under their makers' terms.
 
 [How it works, and why](docs/design.md) explains the problems behind these,
 such as why Positron cannot see an R that Nix installed.
 
-## Options
-
-| Option | Meaning |
-|---|---|
-| `name`, `description` | the bundle's name and purpose |
-| `platforms` | the systems it supports (default: every Unix) |
-| `python.enable`, `python.environment`, `python.packages` | Python, which environment, and `ps: [ ... ]` |
-| `r.enable`, `r.environment`, `r.packages` | R, which environment, and `rp: [ ... ]` |
-| `environments.python`, `environments.r` | environments of the bundle's own |
-| `jupyter.enable` | JupyterLab, with a kernel for each language |
-| `spark.enable` | Spark for the languages in the bundle, with Java |
-| `emacs.enable`, `emacs.package`, `emacs.packages` | Emacs with the bundle's Python and R, which one (default `pkgs.emacs`), and `ep: [ ... ]` |
-| `vscode.enable`, `vscode.package`, `vscode.extensions` | VS Code with extensions for the bundle's languages, which one (default `pkgs.vscode`; `pkgs.vscodium` is free software), and `ve: [ ... ]` |
-| `positron.enable` | Positron with the bundle's R (macOS) |
-| `tools` | any other packages |
-| `env` | environment variables; a value you have already set wins |
-| `tests` | named shell scripts for `nix flake check` |
-
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `bundles/` | the bundles, one file each |
-| `environments/` | the Python and R environments, one file each |
-| `overlays/` | `default.nix` for nixpkgs, `python/` and `r/` for one language's packages |
-| `lib/` | the options, and the builder |
-| `pkgs/` | packages that nixpkgs does not have in this form |
+| `bundles/` | a folder of package lists for each bundle |
+| `environments/` | the Pythons, the Rs and the Javas, one file each |
+| `overlays/` | changes to Python packages, to R packages, and (`default.nix`) to programs |
+| `pkgs/` | packages nixpkgs does not have: Python and R ones in `by-name/`, a file each, and two programs |
+| `lib/` | what a bundle may say, and the function that builds it |
 | `checks/` | what `nix flake check` runs |
-| `templates/project/` | the starting point for `nix flake init` |
 
 ## Working on it
 
 ```sh
-nix flake check -L   # every bundle and test, formatting, statix and deadnix
+nix flake check -L   # every bundle, environment and test, and the formatting
 nix fmt              # format
 ```
 
-CI runs the same check on `x86_64-linux`, `aarch64-linux` and
-`aarch64-darwin`. Intel Macs are checked by hand.
+CI runs the same check on all four systems.
 
 nixpkgs stays on 26.05, the last release that supports Intel Macs.
 

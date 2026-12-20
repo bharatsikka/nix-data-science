@@ -1,4 +1,0 @@
-{ pkgs, ... }:
-{
-  interpreter = pkgs.R;
-}

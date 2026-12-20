@@ -1,5 +1,5 @@
 # `nix flake check` builds every bundle and runs its tests: the same command
-# as on a developer's machine. Intel Macs are checked by hand.
+# as on a developer's machine.
 name: CI
 
 on:
@@ -20,8 +20,6 @@ permissions:
 jobs:
   check:
     name: ${{ matrix.system }}
-    # Only a public repository gets free runners.
-    if: ${{ !github.event.repository.private }}
     strategy:
       fail-fast: false
       matrix:
@@ -29,11 +27,13 @@ jobs:
           - { system: x86_64-linux, runner: ubuntu-latest }
           - { system: aarch64-linux, runner: ubuntu-24.04-arm }
           - { system: aarch64-darwin, runner: macos-latest }
+          - { system: x86_64-darwin, runner: macos-15-intel }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    # The public cache has no R 4.4 and no pandas 3: they are compiled here.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      - run: nix flake check --print-build-logs
+      - run: nix flake check --print-build-logs --keep-going
