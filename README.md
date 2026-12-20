@@ -61,6 +61,12 @@ Four small ones each show one thing:
 They are for `x86_64-linux`, `aarch64-linux`, `aarch64-darwin` and
 `x86_64-darwin` (Intel Macs).
 
+On an Intel Mac, install Nix 2.35.6: from 2.36 there is no installer for them.
+
+```sh
+sh <(curl -L https://releases.nixos.org/nix/nix-2.35.6/install)
+```
+
 ## Make your own
 
 Copy a folder in `bundles/`, change the name and the lists, and `git add` it.
