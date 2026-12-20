@@ -44,7 +44,8 @@ ways build the same thing.
 | Bundle | Python | R | Also |
 |---|---|---|---|
 | [analysis-bundle](bundles/analysis-bundle) (default) | 3.13: pandas, Polars, PyArrow, DuckDB, BigQuery, SciPy, Matplotlib, Shiny, ruff | 4.5: dplyr, dbplyr, DBI, arrow, DuckDB, bigrquery, ggplot2, tidyr, R Markdown, pdftools | JupyterLab with both languages, the `duckdb` and `pqrs` (Parquet) commands, pandoc |
-| [machine-learning-bundle](bundles/machine-learning-bundle) | 3.14: scikit-learn, pandas, Polars, PyArrow | 4.5: glmnet, ranger, dplyr, arrow | JupyterLab with both languages |
+| [hermeval-bundle](bundles/hermeval-bundle) | | | [hermeval](https://github.com/bharatsikka/hermeval), for evaluating language models, with its browser UI; llama.cpp and Ollama |
+| [machine-learning-bundle](bundles/machine-learning-bundle) | 3.14: scikit-learn, pandas, Polars, PyArrow, hermeval | 4.5: glmnet, ranger, dplyr, arrow | JupyterLab with both languages |
 | [package-building-bundle](bundles/package-building-bundle) | 3.13: ruff, black, mypy, interrogate, pytest, nox, Sphinx, build, twine | 4.5: devtools, roxygen2, testthat, lintr, styler, covr, pkgdown, rcmdcheck | air, uv, pre-commit, codespell, git, gh, a C compiler, what `R CMD check` needs |
 | [spark-bundle](bundles/spark-bundle) | 3.13: PySpark, pandas, PyArrow | 4.5: sparklyr, dplyr, dbplyr, DBI, arrow | one Spark for both, on Java 17 |
 | [workstation-bundle](bundles/workstation-bundle) | as `analysis-bundle`, pytest | as `analysis-bundle`, devtools, testthat, lintr | Emacs, VS Code, git, gh, jq, ripgrep; on Macs Positron |
@@ -223,7 +224,7 @@ that build, and builds it on your machine if not. At the pin in this repository:
 |---|---|
 | the public cache, on all four systems | Python 3.12, 3.13 and 3.14, R 4.5.3, Emacs, and most Python packages and tools, such as NumPy, pandas 2.3, Polars, PySpark, JupyterLab and ruff |
 | its maker, ready-made | Java (Azul), VS Code (Microsoft), Positron (Posit, on Macs); on Intel Macs also Arrow (Apache) |
-| your machine, on every system | R 4.4.3 and its packages, pandas 3.0.6, ggplot2 3.5.2, interrogate, ggmagnify, and the R packages the cache does not have, among them arrow, duckdb, DBI, dbplyr and sparklyr |
+| your machine, on every system | R 4.4.3 and its packages, pandas 3.0.6, ggplot2 3.5.2, hermeval, interrogate, ggmagnify, and the R packages the cache does not have, among them arrow, duckdb, DBI, dbplyr and sparklyr |
 | your machine, on Macs | more of the R packages: the cache has fewer for Macs |
 | your machine, on Intel Macs | DuckDB for Python, and the BigQuery client, Shiny and narwhals, without their tests |
 
@@ -233,7 +234,8 @@ For each bundle, on a machine that has nothing yet:
 |---|---|---|---|
 | minimal-bundle | 0.3 GB | nothing to compile | nothing to compile |
 | analysis-bundle | 1.4 GB | 19 R packages | 44 R packages; on Intel also the Python ones above |
-| machine-learning-bundle | 1.3 GB | 6 R packages | 12 R packages |
+| hermeval-bundle | 0.5 GB | hermeval | hermeval; on Intel also Shiny |
+| machine-learning-bundle | 1.3 GB | 6 R packages, hermeval | 12 R packages, hermeval |
 | package-building-bundle | 1.2 GB | 27 R packages, interrogate | 46 R packages, interrogate |
 | spark-bundle | 1.7 GB | 7 R packages | 16 R packages |
 | workstation-bundle | 1.8 GB | 38 R packages, Emacs packages | 77 R packages, Emacs packages; on Intel also the Python ones above |
@@ -302,6 +304,12 @@ unnoticed.
   leaves nothing behind.
 - **Changes are as narrow as the problem.** A fix for Intel Macs does not change
   a single store path elsewhere, so other systems keep using the public cache.
+- **One source, built two ways.** hermeval is pinned to a commit on GitHub. Its
+  own flake builds the command, with the nixpkgs it was released with, so its
+  runs can be *hermetic*; [pkgs/hermeval.nix](pkgs/hermeval.nix) calls that
+  flake without needing flakes. The same source is also a
+  [Python package](pkgs/python-packages/by-name/hermeval.nix) for any bundle's
+  Python. `nix flake update hermeval` moves both.
 - **Unfree software is allowed by name.** There are two exceptions, VS Code and
   Positron. Both are downloaded from their makers, under their makers' terms.
 
@@ -315,7 +323,7 @@ such as why Positron cannot see an R that Nix installed.
 | `bundles/` | a folder of package lists for each bundle |
 | `environments/` | the Pythons, the Rs and the Javas, one file each |
 | `overlays/` | changes to Python packages, to R packages, and (`default.nix`) to programs |
-| `pkgs/` | packages nixpkgs does not have: Python and R ones in `by-name/`, a file each, and two programs |
+| `pkgs/` | packages nixpkgs does not have: Python and R ones in `by-name/`, a file each, and programs |
 | `lib/` | what a bundle may say, and the function that builds it |
 | `checks/` | what `nix flake check` runs |
 

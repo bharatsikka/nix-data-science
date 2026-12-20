@@ -1,6 +1,58 @@
 {
   "nodes": {
+    "hermeval": {
+      "inputs": {
+        "nixpkgs": "nixpkgs",
+        "nixpkgs-current": "nixpkgs-current"
+      },
+      "locked": {
+        "lastModified": 1797627561,
+        "narHash": "sha256-8yzMdKKI7/wxJW7phkkzRiz4DJ/Qsc+NKtel0MClmSU=",
+        "owner": "bharatsikka",
+        "repo": "hermeval",
+        "rev": "58c1d856bf2800112d45fb2575aab76b3f400648",
+        "type": "github"
+      },
+      "original": {
+        "owner": "bharatsikka",
+        "ref": "v0.7.1",
+        "repo": "hermeval",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
+      "locked": {
+        "lastModified": 1797498641,
+        "narHash": "sha256-1ixlbKXty/JzR+YP9BAIOFuoJEslC4hfLmJwKz1vgA0=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "05596745ef4ec424e03a616e80255b5731c09758",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixpkgs-26.05-darwin",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs-current": {
+      "locked": {
+        "lastModified": 1797593369,
+        "narHash": "sha256-WIp15Eqn1rQvQKC1Fop7/wwWGnBK5Gx0ZQzfybqGIkg=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "21757821b3c182b13d9a7eea3d907e0e8b2a83c3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixpkgs-26.11",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs_2": {
       "locked": {
         "lastModified": 1790772421,
         "narHash": "sha256-754eQtr0m8xKtNnKYhX7ukI7XaA7oeiQpui1LiEuhyU=",
@@ -18,7 +70,8 @@
     },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "hermeval": "hermeval",
+        "nixpkgs": "nixpkgs_2"
       }
     }
   },

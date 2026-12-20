@@ -7,14 +7,7 @@
 {
   system ? builtins.currentSystem,
   # The nixpkgs commit in flake.lock.
-  nixpkgs ?
-    let
-      inherit ((builtins.fromJSON (builtins.readFile ./flake.lock)).nodes.nixpkgs) locked;
-    in
-    fetchTarball {
-      url = "https://github.com/${locked.owner}/${locked.repo}/archive/${locked.rev}.tar.gz";
-      sha256 = locked.narHash;
-    },
+  nixpkgs ? (import ./lib/locked.nix [ "nixpkgs" ]).source,
 }:
 let
   pkgs = import nixpkgs {

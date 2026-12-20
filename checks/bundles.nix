@@ -96,10 +96,12 @@ in
       python - <<'PY'
       import sys
 
+      import hermeval
       from sklearn.datasets import load_iris
       from sklearn.linear_model import LogisticRegression
 
       assert sys.version_info[:2] == (3, 14)
+      assert hermeval.__version__
       x, y = load_iris(return_X_y=True)
       assert LogisticRegression(max_iter=1000).fit(x, y).score(x, y) > 0.9
       PY
@@ -292,6 +294,56 @@ in
       RSCRIPT
     '';
 
+  };
+
+  hermeval-bundle = {
+    # A real evaluation: llama.cpp serves a very small model (MIT licence), and
+    # hermeval finds that the weights it loaded are the ones in the spec.
+    run =
+      let
+        model = pkgs.fetchurl {
+          url = "https://huggingface.co/ggml-org/models-moved/resolve/499bc8821c6b12b4e53c5bffcb21ec206f212d81/tinyllamas/stories260K.gguf";
+          hash = "sha256-Jwy6G9UQn0LQM1D2BAYCRWBGTbFzwOOH2R8EJtO9JW0=";
+        };
+      in
+      ''
+        port=$((20000 + RANDOM % 20000))
+        cat > questions.jsonl <<'JSONL'
+        {"question": "Once upon a time, there was a little", "answer": "girl"}
+        {"question": "Lily and her", "answer": "mom"}
+        JSONL
+        cat > run.toml <<TOML
+        [local]
+        endpoint = "http://127.0.0.1:$port/v1"
+        dataset_path = "questions.jsonl"
+        [engine]
+        name = "llama.cpp"
+        [model]
+        name = "tiny"
+        [dataset]
+        name = "stories"
+        [prompt]
+        template = "{question}"
+        [settings]
+        temperature = 0.0
+        max_tokens = 20
+        cache_prompt = false
+        [determinism]
+        repeats = 2
+        TOML
+
+        llama-server -m ${model} --alias tiny --port "$port" -c 512 -np 1 > server.log 2>&1 &
+        for _ in $(seq 60); do
+          grep -q "listening on" server.log && break
+          sleep 1
+        done
+
+        hermeval pin run.toml
+        hermeval check run.toml | tee check.txt
+        grep -q "weights: the engine loaded the declared weights" check.txt
+        grep -q "environment: pinned by commit" check.txt
+        hermeval run run.toml --out results
+      '';
   };
 
   workstation-bundle = {

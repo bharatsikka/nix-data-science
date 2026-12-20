@@ -1,4 +1,5 @@
 [
+  "hermeval" # evaluates language models; pkgs/python-packages/by-name
   "ipykernel"
   "jupyterlab"
   "pandas"

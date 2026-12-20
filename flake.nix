@@ -6,6 +6,10 @@
   # nixpkgs-26.05-darwin branch, the last that supports Intel Macs.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/e49322d1ec25b45f7c587c5fd69ac826d1a57dbc";
 
+  # hermeval's source, for pkgs/hermeval.nix and the Python package. Both find
+  # it through flake.lock, so that they also work without flakes.
+  inputs.hermeval.url = "github:bharatsikka/hermeval/v0.7.1";
+
   outputs =
     { nixpkgs, ... }:
     let

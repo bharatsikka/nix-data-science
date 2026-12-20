@@ -1,6 +1,8 @@
 # The nixpkgs overlay: programs, in alphabetical order. Python packages are
 # in python-overlays.nix, R packages in r-overlays.nix.
 final: prev: {
+  hermeval = final.callPackage ../pkgs/hermeval.nix { };
+
   positron = final.callPackage ../pkgs/positron.nix { r = final.rWrapper; };
 
   # Reaches every Python, and the packages that depend on a changed one.
