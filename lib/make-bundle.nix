@@ -188,7 +188,12 @@ let
   };
 
   variables =
-    lib.optionalAttrs (hasPythonPackage "jupyterlab") { JUPYTER_PATH = "${kernels}"; }
+    # Programs from Nix do not find the languages of other Linux distributions,
+    # and R then warns about en_US.UTF-8.
+    lib.optionalAttrs isLinux {
+      LOCALE_ARCHIVE = "${pkgs.glibcLocales}/lib/locale/locale-archive";
+    }
+    // lib.optionalAttrs (hasPythonPackage "jupyterlab") { JUPYTER_PATH = "${kernels}"; }
     // lib.optionalAttrs hasJava { JAVA_HOME = "${jdk.home}"; }
     # PySpark contains all of Spark, so sparklyr uses that copy too.
     // lib.optionalAttrs (hasPythonPackage "pyspark") {

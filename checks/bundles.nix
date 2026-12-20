@@ -3,9 +3,18 @@
 { lib, pkgs }:
 let
   # The build sandbox has no network, so Spark must not look up the machine's
-  # own name.
+  # own name. On Linux it also has no /usr/bin/env, which Spark's scripts start
+  # with, so the test runs a copy of them.
   local = ''
     export SPARK_LOCAL_IP=127.0.0.1 SPARK_LOCAL_HOSTNAME=localhost
+    mkdir spark
+    ln -s "$(python -c 'import os; print(os.environ["SPARK_HOME"])')"/* spark
+    scripts="$(readlink spark/bin)"
+    rm spark/bin
+    cp -r "$scripts" spark/bin
+    chmod -R u+w spark/bin
+    patchShebangs --build spark/bin
+    export SPARK_HOME="$PWD/spark"
   '';
 in
 {
@@ -260,13 +269,21 @@ in
 
     # nixpkgs' Spark has no Hive support, which sparklyr asks for by default.
     # Builds on a Mac share localhost, so each run needs a port of its own.
+    # sparklyr now and then loses its connection while Spark starts: try again.
     sparklyr = local + ''
       Rscript - <<'RSCRIPT'
       library(sparklyr)
-      sc <- spark_connect(master = "local[1]", config = list(
-        sparklyr.connect.enablehivesupport = FALSE,
-        sparklyr.gateway.port = 10000 + Sys.getpid() %% 20000
-      ))
+      connect <- function(attempts) {
+        config <- list(
+          sparklyr.connect.enablehivesupport = FALSE,
+          sparklyr.gateway.port = sample(10000:29999, 1)
+        )
+        tryCatch(
+          spark_connect(master = "local[1]", config = config),
+          error = function(e) if (attempts > 1) connect(attempts - 1) else stop(e)
+        )
+      }
+      sc <- connect(attempts = 5)
       stopifnot(sdf_nrow(sdf_len(sc, 100)) == 100)
       stopifnot(DBI::dbGetQuery(sc, "select 6 * 7 as answer")$answer == 42)
       library(arrow, warn.conflicts = FALSE)
