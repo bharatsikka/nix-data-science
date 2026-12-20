@@ -1,0 +1,18 @@
+# Newer versions of the actions in workflows/, once a month. They are pinned to
+# commits, and Dependabot has no security alerts for those: this is how a fixed
+# version gets here.
+#
+# The flake inputs are not here: both name a commit or a tag in flake.nix, which
+# Dependabot does not change.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # One pull request for all of them, and so one run of CI.
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: CI
