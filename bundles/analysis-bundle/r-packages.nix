@@ -12,6 +12,7 @@
   "tidyr"
   "tidyverse"
   "writexl"
+  "zip" # openxlsx2 saves workbooks with it
 
   # Databases
   "DBI"
