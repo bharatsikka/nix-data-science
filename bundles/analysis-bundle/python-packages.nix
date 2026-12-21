@@ -2,20 +2,32 @@
   # Data
   "numpy"
   "pandas"
+  "pandera" # checks data frames against a schema
   "polars"
   "pyarrow" # Parquet and Arrow files
   "scipy"
 
-  # Databases
+  # Files and databases
   "db-dtypes" # BigQuery results as data frames
   "duckdb"
   "google-cloud-bigquery"
   "google-cloud-bigquery-storage" # faster downloads from BigQuery
+  "openpyxl" # Excel files
+  "sqlalchemy"
 
-  # Notebooks, plots and apps
+  # Statistics
+  "statsmodels"
+  "ydata-profiling" # a report on a data frame; it sends nothing, see lib/make-bundle.nix
+
+  # Notebooks, plots, tables and apps
+  "altair"
+  "great-tables"
   "ipykernel"
   "jupyterlab"
   "matplotlib"
+  "plotly"
+  "plotnine" # ggplot2's grammar in Python
+  "seaborn"
   "shiny"
 
   # Format and check

@@ -195,6 +195,9 @@ let
     }
     // lib.optionalAttrs (hasPythonPackage "jupyterlab") { JUPYTER_PATH = "${kernels}"; }
     // lib.optionalAttrs hasJava { JAVA_HOME = "${jdk.home}"; }
+    # Otherwise each report sends its size, the system and the versions to
+    # ydata's server. Set it to an empty value to send them.
+    // lib.optionalAttrs (hasPythonPackage "ydata-profiling") { YDATA_PROFILING_NO_ANALYTICS = "1"; }
     # PySpark contains all of Spark, so sparklyr uses that copy too.
     // lib.optionalAttrs (hasPythonPackage "pyspark") {
       SPARK_HOME =
