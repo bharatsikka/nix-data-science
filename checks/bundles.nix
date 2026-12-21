@@ -73,6 +73,81 @@ in
       duckdb -c "select sum(x) as total from 'x.parquet'" | grep -q 6
     '';
 
+    # Each plotting and table package writes a file; the models find a slope
+    # known in advance.
+    plots = ''
+      python - <<'PY'
+      import os
+
+      import altair as alt
+      import great_tables as gt
+      import matplotlib
+      import numpy as np
+      import pandas as pd
+      import pandera.pandas as pa
+      import plotly.express as px
+      import plotnine as p9
+      import seaborn as sns
+      import sqlalchemy
+      import statsmodels.formula.api as smf
+      from ydata_profiling import ProfileReport
+
+      matplotlib.use("Agg")
+      rng = np.random.default_rng(1)
+      df = pd.DataFrame({"x": np.arange(50.0)})
+      df["y"] = 3 * df.x + rng.normal(0, 1, 50)
+      df["group"] = np.where(df.x < 25, "a", "b")
+
+      assert abs(smf.ols("y ~ x", df).fit().params["x"] - 3) < 0.1
+      pa.DataFrameSchema({"x": pa.Column(float, pa.Check.ge(0))}).validate(df)
+
+      sns.scatterplot(data=df, x="x", y="y").figure.savefig("seaborn.png")
+      p9.ggsave(p9.ggplot(df, p9.aes("x", "y")) + p9.geom_point(), "plotnine.png", verbose=False)
+      px.scatter(df, x="x", y="y").write_html("plotly.html")
+      alt.Chart(df).mark_point().encode(x="x", y="y").save("altair.html")
+      open("table.html", "w").write(gt.GT(df.head()).as_raw_html())
+
+      # The bundle turns off the report's message to ydata's server.
+      assert os.environ["YDATA_PROFILING_NO_ANALYTICS"]
+      ProfileReport(df, minimal=True, progress_bar=False).to_file("profile.html")
+
+      df.to_excel("data.xlsx", index=False)
+      assert pd.read_excel("data.xlsx").shape == (50, 3)
+      engine = sqlalchemy.create_engine("sqlite:///data.db")
+      df.to_sql("data", engine, index=False)
+      assert pd.read_sql("select count(*) as n from data", engine).n[0] == 50
+      PY
+
+      Rscript - <<'RSCRIPT'
+      suppressPackageStartupMessages({
+        library(tidyverse)
+        library(patchwork)
+      })
+      set.seed(1)
+      df <- tibble(x = 1:50, y = 3 * x + rnorm(50), group = rep(c("a", "b"), 25))
+
+      stopifnot(abs(broom::tidy(lm(y ~ x, df))$estimate[2] - 3) < 0.1)
+      mixed <- lme4::lmer(y ~ x + (1 | group), df)
+      stopifnot(abs(lme4::fixef(mixed)[["x"]] - 3) < 0.1)
+      stopifnot(nrow(data.table::as.data.table(df)[, .N, by = group]) == 2)
+      stopifnot(names(janitor::clean_names(tibble(`A b` = 1))) == "a_b")
+      stopifnot(nrow(skimr::skim(df)) == 3)
+
+      writexl::write_xlsx(df, "data.xlsx")
+      stopifnot(nrow(readxl::read_excel("data.xlsx")) == 50)
+
+      points <- ggplot(df, aes(x, y, label = group)) + geom_point()
+      both <- (points + ggrepel::geom_text_repel(data = head(df, 5))) +
+        (ggplot(df, aes(y, group)) + ggridges::geom_density_ridges() + viridis::scale_fill_viridis())
+      ggsave("plots.pdf", both)
+      htmlwidgets::saveWidget(plotly::ggplotly(points), "plotly-r.html", selfcontained = FALSE)
+      RSCRIPT
+
+      for file in seaborn.png plotnine.png plotly.html altair.html table.html plots.pdf plotly-r.html profile.html; do
+        test -s "$file"
+      done
+    '';
+
     # Runs a notebook in each kernel, as JupyterLab would.
     kernels = ''
       notebook() {

@@ -46,6 +46,12 @@ in
     dependencies = builtins.filter (package: package.pname != "pytz") old.dependencies;
   });
 
+  pandera = untestedOnIntelMacs prev.pandera;
+
+  plotnine = untestedOnIntelMacs prev.plotnine;
+
+  plotly = untestedOnIntelMacs prev.plotly;
+
   # On Intel Macs, Apache's own build of the same version.
   pyarrow =
     if isIntelMac then
