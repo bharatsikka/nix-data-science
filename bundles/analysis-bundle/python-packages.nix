@@ -10,10 +10,13 @@
   # Files and databases
   "db-dtypes" # BigQuery results as data frames
   "duckdb"
+  "fastexcel" # Excel files for Polars
   "google-cloud-bigquery"
   "google-cloud-bigquery-storage" # faster downloads from BigQuery
   "openpyxl" # Excel files
   "sqlalchemy"
+  "xlrd" # old .xls files
+  "xlsxwriter" # Excel files with formats, formulas and charts
 
   # Statistics
   "statsmodels"

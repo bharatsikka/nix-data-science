@@ -4,6 +4,7 @@
   "data_table"
   "dplyr"
   "janitor" # cleans column names and counts
+  "openxlsx2" # Excel files with formats, formulas and charts
   "pdftools"
   "readr"
   "readxl" # Excel files
