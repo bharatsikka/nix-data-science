@@ -59,8 +59,8 @@ fetched by its hash. New environments are tested without adding anything.
 
 ## Keep as it is
 
-- **nixpkgs stays on 26.05,** from the `nixpkgs-26.05-darwin` branch. It is the
-  last release for Intel Macs.
+- **nixpkgs stays on 26.05,** from the `nixpkgs-26.05-darwin` branch, as
+  [pin.json](pin.json) says. It is the last release for Intel Macs.
 - **All four systems work.** A fix for one must not change store paths on the
   others, which would then compile what they can download now. Put it behind a
   condition, as `untestedOnIntelMacs` in

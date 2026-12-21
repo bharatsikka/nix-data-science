@@ -14,7 +14,7 @@ Python, the R and the versions of single packages are yours to choose.
 | the version or the build of an R package | [overlays/r-overlays.nix](overlays/r-overlays.nix) |
 | a Python package nixpkgs does not have | a file in [pkgs/python-packages/by-name/](pkgs/python-packages/by-name) |
 | an R package nixpkgs does not have | a file in [pkgs/r-packages/by-name/](pkgs/r-packages/by-name) |
-| the nixpkgs everything comes from | the pin in [flake.nix](flake.nix), as [below](#update-the-nixpkgs-pin) |
+| the nixpkgs everything comes from, and hermeval's version | [pin.json](pin.json), as [below](#update-the-nixpkgs-pin) |
 
 ## Build a bundle
 
@@ -257,12 +257,10 @@ nix build --dry-run github:bharatsikka/nix-data-science#analysis-bundle
 
 ## Update the nixpkgs pin
 
-One line in [flake.nix](flake.nix) names the nixpkgs commit that every package
-comes from:
-
-```nix
-inputs.nixpkgs.url = "github:NixOS/nixpkgs/e49322d1ec25b45f7c587c5fd69ac826d1a57dbc";
-```
+[pin.json](pin.json) names the nixpkgs commit that every package comes from, the
+branch it is on, and hermeval's version. Flakes cannot read their inputs from a
+file, so [flake.nix](flake.nix) repeats the two in its first lines, and
+`flake.lock` has them too. The check `pin` fails if one of them differs.
 
 1. Find the newest commit:
 
@@ -270,17 +268,28 @@ inputs.nixpkgs.url = "github:NixOS/nixpkgs/e49322d1ec25b45f7c587c5fd69ac826d1a57
    git ls-remote https://github.com/NixOS/nixpkgs nixpkgs-26.05-darwin
    ```
 
-2. Put it in that line, and write it to `flake.lock`, which `default.nix` reads:
+2. Put it in `pin.json` and in the `inputs.nixpkgs.url` line of `flake.nix`,
+   and write it to `flake.lock`:
 
    ```sh
    nix flake lock
    ```
 
-3. Build and test everything with it:
+3. Copy its hash from `flake.lock` to `pin.json`:
+
+   ```sh
+   hash=$(jq -r '.nodes[.nodes.root.inputs.nixpkgs].locked.narHash' flake.lock)
+   jq --arg hash "$hash" '.nixpkgs.narHash = $hash' pin.json > pin.json.new && mv pin.json.new pin.json
+   ```
+
+4. Build and test everything with it:
 
    ```sh
    nix flake check -L
    ```
+
+hermeval is updated the same way: its tag in both files, then its commit and
+hash, with `hermeval` in place of `nixpkgs`.
 
 If the new nixpkgs has another Python or R, the build stops and says which, for
 example `python313 is 3.13.16, not 3.13.15`. Change the version in
