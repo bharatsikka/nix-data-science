@@ -6,7 +6,7 @@
 # flake.nix uses this file too, so both ways give the same store paths.
 {
   system ? builtins.currentSystem,
-  # The nixpkgs commit in flake.lock.
+  # The nixpkgs commit in pin.json.
   nixpkgs ? (import ./lib/locked.nix [ "nixpkgs" ]).source,
 }:
 let

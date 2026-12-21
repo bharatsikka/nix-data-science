@@ -1,0 +1,16 @@
+{
+  "nixpkgs": {
+    "branch": "nixpkgs-26.05-darwin",
+    "owner": "NixOS",
+    "repo": "nixpkgs",
+    "rev": "e49322d1ec25b45f7c587c5fd69ac826d1a57dbc",
+    "narHash": "sha256-754eQtr0m8xKtNnKYhX7ukI7XaA7oeiQpui1LiEuhyU="
+  },
+  "hermeval": {
+    "tag": "v0.7.1",
+    "owner": "bharatsikka",
+    "repo": "hermeval",
+    "rev": "58c1d856bf2800112d45fb2575aab76b3f400648",
+    "narHash": "sha256-8yzMdKKI7/wxJW7phkkzRiz4DJ/Qsc+NKtel0MClmSU="
+  }
+}

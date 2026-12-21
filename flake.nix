@@ -1,13 +1,10 @@
 {
   description = "Nix bundles for data science in Python and R";
 
-  # The nixpkgs pin: the one commit every package comes from, on every system.
-  # To update it, see "Update the nixpkgs pin" in README.md. It stays on the
-  # nixpkgs-26.05-darwin branch, the last that supports Intel Macs.
+  # The pins are in pin.json. Flakes cannot read their inputs from a file, so
+  # the two lines below repeat them, and the check `pin` fails if they differ.
+  # To update them, see "Update the nixpkgs pin" in README.md.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/e49322d1ec25b45f7c587c5fd69ac826d1a57dbc";
-
-  # hermeval's source, for pkgs/hermeval.nix and the Python package. Both find
-  # it through flake.lock, so that they also work without flakes.
   inputs.hermeval.url = "github:bharatsikka/hermeval/v0.7.1";
 
   outputs =

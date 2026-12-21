@@ -166,6 +166,39 @@ bundleChecks
     else
       throw "not refused: ${lib.concatStringsSep ", " accepted}";
 
+  # flake.nix and flake.lock name the same commits as pin.json. Flakes cannot
+  # read their inputs from another file, so flake.nix has them too.
+  pin =
+    let
+      pins = lib.importJSON ../pin.json;
+      lock = lib.importJSON ../flake.lock;
+      flake = builtins.readFile ../flake.nix;
+      locked = name: lock.nodes.${lock.nodes.root.inputs.${name}}.locked;
+      differ =
+        lib.optional (
+          !lib.hasInfix ''inputs.nixpkgs.url = "github:NixOS/nixpkgs/${pins.nixpkgs.rev}";'' flake
+        ) "the nixpkgs commit in flake.nix"
+        ++ lib.optional (
+          !lib.hasInfix ''inputs.hermeval.url = "github:bharatsikka/hermeval/${pins.hermeval.tag}";'' flake
+        ) "hermeval's tag in flake.nix"
+        ++
+          lib.concatMap
+            (
+              name:
+              lib.optional (
+                (locked name).rev != pins.${name}.rev || (locked name).narHash != pins.${name}.narHash
+              ) "${name} in flake.lock"
+            )
+            [
+              "nixpkgs"
+              "hermeval"
+            ];
+    in
+    if differ == [ ] then
+      pkgs.runCommand "pin" { } "touch $out"
+    else
+      throw "not as in pin.json: ${lib.concatStringsSep ", " differ}";
+
   lint =
     pkgs.runCommand "lint"
       {

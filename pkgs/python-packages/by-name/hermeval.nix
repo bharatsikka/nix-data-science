@@ -1,5 +1,5 @@
 # Evaluates language models, for `import hermeval`. Built from its source on
-# GitHub, at the commit in flake.lock. The command with its own pinned
+# GitHub, at the commit in pin.json. The command with its own pinned
 # environment is pkgs/hermeval.nix.
 {
   lib,
