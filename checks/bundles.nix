@@ -237,7 +237,8 @@ in
       Rscript - <<'RSCRIPT'
       suppressPackageStartupMessages(library(tidymodels))
       set.seed(1)
-      df <- data.frame(x = rnorm(400), colour = sample(c("red", "blue"), 400, replace = TRUE))
+      # woeBinning takes factors, not strings.
+      df <- data.frame(x = rnorm(400), colour = factor(sample(c("red", "blue"), 400, replace = TRUE)))
       # Random, with a known strength: bins that hold only one class have no
       # weight of evidence, and smbinning leaves them out of its total.
       df$y <- rbinom(400, 1, plogis(2 * df$x + 1.5 * (df$colour == "red")))
