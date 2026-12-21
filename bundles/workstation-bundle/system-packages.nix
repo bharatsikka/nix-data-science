@@ -1,5 +1,6 @@
 {
   tools = [
+    "csvkit"
     "duckdb"
     "emacs"
     "gh"
@@ -8,6 +9,7 @@
     "pandoc"
     "pqrs"
     "ripgrep"
+    "visidata"
     "vscode"
   ];
 

@@ -148,6 +148,37 @@ in
       done
     '';
 
+    # An Excel file with a formula and a format, from each language, read by
+    # the other and by the terminal.
+    excel = ''
+      python - <<'PY'
+      import pandas as pd
+      import polars as pl
+      import xlrd
+
+      with pd.ExcelWriter("python.xlsx", engine="xlsxwriter") as writer:
+          pd.DataFrame({"x": [1, 2, 3]}).to_excel(writer, index=False)
+          sheet = writer.sheets["Sheet1"]
+          sheet.write_formula("B1", "=SUM(A2:A4)", writer.book.add_format({"bold": True}), 6)
+      assert pl.read_excel("python.xlsx")["x"].sum() == 6
+      assert xlrd.__version__
+      PY
+
+      Rscript - <<'RSCRIPT'
+      stopifnot(sum(readxl::read_excel("python.xlsx")$x) == 6)
+      book <- openxlsx2::wb_workbook()
+      book <- openxlsx2::wb_add_worksheet(book, "data")
+      book <- openxlsx2::wb_add_data(book, x = data.frame(y = c(4, 5, 6)))
+      book <- openxlsx2::wb_add_formula(book, x = "SUM(A2:A4)", dims = "B1")
+      book <- openxlsx2::wb_add_font(book, dims = "A1", bold = TRUE)
+      openxlsx2::wb_save(book, "r.xlsx")
+      RSCRIPT
+
+      python -c 'import polars as pl; assert pl.read_excel("r.xlsx")["y"].sum() == 15'
+      in2csv r.xlsx | grep -q '^y'
+      vd --version
+    '';
+
     # Runs a notebook in each kernel, as JupyterLab would.
     kernels = ''
       notebook() {
