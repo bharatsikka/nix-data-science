@@ -45,7 +45,7 @@ ways build the same thing.
 |---|---|---|---|
 | [analysis-bundle](bundles/analysis-bundle) (default) | 3.13: pandas, Polars, PyArrow, pandera, DuckDB, BigQuery, SQLAlchemy, openpyxl, XlsxWriter, fastexcel, xlrd, SciPy, statsmodels, ydata-profiling (it sends nothing to its maker), Matplotlib, seaborn, Plotly, Altair, plotnine, great-tables, Shiny, ruff | 4.5: tidyverse, data.table, dbplyr, DBI, arrow, DuckDB, bigrquery, readxl, writexl, openxlsx2, janitor, skimr, broom, lme4, ggplot2, patchwork, ggrepel, ggridges, viridis, plotly, R Markdown, pdftools | JupyterLab with both languages, the `duckdb` and `pqrs` (Parquet) commands, csvkit and VisiData for Excel and CSV files, pandoc |
 | [hermeval-bundle](bundles/hermeval-bundle) | | | [hermeval](https://github.com/bharatsikka/hermeval), for evaluating language models, with its browser UI; llama.cpp and Ollama |
-| [machine-learning-bundle](bundles/machine-learning-bundle) | 3.14: scikit-learn, pandas, Polars, PyArrow, hermeval | 4.5: glmnet, ranger, dplyr, arrow | JupyterLab with both languages |
+| [machine-learning-bundle](bundles/machine-learning-bundle) | 3.14: scikit-learn, XGBoost, LightGBM, SHAP, imbalanced-learn, Feature-engine and category-encoders for binning and encoding, Prophet, pandas, Polars, PyArrow, hermeval | 4.5: tidymodels, xgboost, lightgbm, glmnet, ranger, shapviz, scorecard, smbinning, woeBinning, embed, forecast, fable, prophet, dplyr, arrow | JupyterLab with both languages |
 | [package-building-bundle](bundles/package-building-bundle) | 3.13: ruff, black, mypy, interrogate, pytest, nox, Sphinx, build, twine | 4.5: devtools, roxygen2, testthat, lintr, styler, covr, pkgdown, rcmdcheck | air, uv, pre-commit, codespell, git, gh, a C compiler, what `R CMD check` needs |
 | [spark-bundle](bundles/spark-bundle) | 3.13: PySpark, pandas, PyArrow | 4.5: sparklyr, dplyr, dbplyr, DBI, arrow | one Spark for both, on Java 17 |
 | [workstation-bundle](bundles/workstation-bundle) | as `analysis-bundle`, pytest | as `analysis-bundle`, devtools, testthat, lintr | Emacs, VS Code, git, gh, jq, ripgrep, csvkit, VisiData; on Macs Positron |
@@ -224,9 +224,9 @@ that build, and builds it on your machine if not. At the pin in this repository:
 |---|---|
 | the public cache, on all four systems | Python 3.12, 3.13 and 3.14, R 4.5.3, Emacs, and most Python packages and tools, such as NumPy, pandas 2.3, Polars, PySpark, JupyterLab and ruff |
 | its maker, ready-made | Java (Azul), VS Code (Microsoft), Positron (Posit, on Macs); on Intel Macs also Arrow (Apache) |
-| your machine, on every system | R 4.4.3 and its packages, pandas 3.0.6, ggplot2 3.5.2, hermeval, interrogate, ggmagnify, and the R packages the cache does not have, among them arrow, duckdb, DBI, dbplyr and sparklyr |
+| your machine, on every system | R 4.4.3 and its packages, pandas 3.0.6, ggplot2 3.5.2, hermeval, interrogate, Feature-engine, ggmagnify, and the R packages the cache does not have, among them arrow, duckdb, DBI, dbplyr and sparklyr |
 | your machine, on Macs | more of the R packages: the cache has fewer for Macs |
-| your machine, on Intel Macs | Altair, great-tables, ydata-profiling, fastexcel and VisiData; and without their tests DuckDB for Python, the BigQuery client, Shiny, narwhals, pandera, plotnine and Plotly |
+| your machine, on Intel Macs | Altair, great-tables, ydata-profiling, fastexcel, VisiData and Prophet; and without their tests DuckDB for Python, the BigQuery client, Shiny, narwhals, pandera, plotnine, Plotly and cmdstanpy |
 
 For each bundle, on a machine that has nothing yet:
 
@@ -235,7 +235,7 @@ For each bundle, on a machine that has nothing yet:
 | minimal-bundle | 0.3 GB | nothing to compile | nothing to compile |
 | analysis-bundle | 1.6 GB | 38 R packages | 83 R packages; on Intel also the Python ones above |
 | hermeval-bundle | 0.5 GB | hermeval | hermeval; on Intel also Shiny |
-| machine-learning-bundle | 1.3 GB | 6 R packages, hermeval | 12 R packages, hermeval |
+| machine-learning-bundle | 2.2 GB | 62 R packages, hermeval, Feature-engine | 139 R packages, hermeval, Feature-engine |
 | package-building-bundle | 1.2 GB | 27 R packages, interrogate | 46 R packages, interrogate |
 | spark-bundle | 1.7 GB | 7 R packages | 16 R packages |
 | workstation-bundle | 2.1 GB | 58 R packages, Emacs packages | 109 R packages, Emacs packages; on Intel also the Python ones above |
