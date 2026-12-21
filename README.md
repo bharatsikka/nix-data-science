@@ -43,7 +43,7 @@ ways build the same thing.
 
 | Bundle | Python | R | Also |
 |---|---|---|---|
-| [analysis-bundle](bundles/analysis-bundle) (default) | 3.13: pandas, Polars, PyArrow, pandera, DuckDB, BigQuery, SQLAlchemy, openpyxl, SciPy, statsmodels, ydata-profiling (it sends nothing to its maker), Matplotlib, seaborn, Plotly, Altair, plotnine, great-tables, Shiny, ruff | 4.5: tidyverse, data.table, dbplyr, DBI, arrow, DuckDB, bigrquery, readxl, writexl, janitor, skimr, broom, lme4, ggplot2, patchwork, ggrepel, ggridges, viridis, plotly, gt, R Markdown, pdftools | JupyterLab with both languages, the `duckdb` and `pqrs` (Parquet) commands, pandoc |
+| [analysis-bundle](bundles/analysis-bundle) (default) | 3.13: pandas, Polars, PyArrow, pandera, DuckDB, BigQuery, SQLAlchemy, openpyxl, SciPy, statsmodels, ydata-profiling (it sends nothing to its maker), Matplotlib, seaborn, Plotly, Altair, plotnine, great-tables, Shiny, ruff | 4.5: tidyverse, data.table, dbplyr, DBI, arrow, DuckDB, bigrquery, readxl, writexl, janitor, skimr, broom, lme4, ggplot2, patchwork, ggrepel, ggridges, viridis, plotly, R Markdown, pdftools | JupyterLab with both languages, the `duckdb` and `pqrs` (Parquet) commands, pandoc |
 | [hermeval-bundle](bundles/hermeval-bundle) | | | [hermeval](https://github.com/bharatsikka/hermeval), for evaluating language models, with its browser UI; llama.cpp and Ollama |
 | [machine-learning-bundle](bundles/machine-learning-bundle) | 3.14: scikit-learn, pandas, Polars, PyArrow, hermeval | 4.5: glmnet, ranger, dplyr, arrow | JupyterLab with both languages |
 | [package-building-bundle](bundles/package-building-bundle) | 3.13: ruff, black, mypy, interrogate, pytest, nox, Sphinx, build, twine | 4.5: devtools, roxygen2, testthat, lintr, styler, covr, pkgdown, rcmdcheck | air, uv, pre-commit, codespell, git, gh, a C compiler, what `R CMD check` needs |
@@ -233,12 +233,12 @@ For each bundle, on a machine that has nothing yet:
 | Bundle | Download (x86 Linux) | Built on Linux | Built on Macs |
 |---|---|---|---|
 | minimal-bundle | 0.3 GB | nothing to compile | nothing to compile |
-| analysis-bundle | 1.6 GB | 40 R packages | 91 R packages; on Intel also the Python ones above |
+| analysis-bundle | 1.6 GB | 37 R packages | 82 R packages; on Intel also the Python ones above |
 | hermeval-bundle | 0.5 GB | hermeval | hermeval; on Intel also Shiny |
 | machine-learning-bundle | 1.3 GB | 6 R packages, hermeval | 12 R packages, hermeval |
 | package-building-bundle | 1.2 GB | 27 R packages, interrogate | 46 R packages, interrogate |
 | spark-bundle | 1.7 GB | 7 R packages | 16 R packages |
-| workstation-bundle | 2.1 GB | 60 R packages, Emacs packages | 117 R packages, Emacs packages; on Intel also the Python ones above |
+| workstation-bundle | 2.0 GB | 57 R packages, Emacs packages | 108 R packages, Emacs packages; on Intel also the Python ones above |
 | newer-pandas-bundle | 0.3 GB | pandas 3 | pandas 3 |
 | older-ggplot2-bundle | 0.9 GB | 2 R packages | 10 R packages |
 | older-r-bundle | 1.1 GB | R 4.4 and 16 packages | R 4.4 and 16 packages |

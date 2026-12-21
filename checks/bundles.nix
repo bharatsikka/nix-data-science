@@ -141,10 +141,9 @@ in
         (ggplot(df, aes(y, group)) + ggridges::geom_density_ridges() + viridis::scale_fill_viridis())
       ggsave("plots.pdf", both)
       htmlwidgets::saveWidget(plotly::ggplotly(points), "plotly-r.html", selfcontained = FALSE)
-      gt::gtsave(gt::gt(head(df)), "table-r.html")
       RSCRIPT
 
-      for file in seaborn.png plotnine.png plotly.html altair.html table.html plots.pdf plotly-r.html table-r.html profile.html; do
+      for file in seaborn.png plotnine.png plotly.html altair.html table.html plots.pdf plotly-r.html profile.html; do
         test -s "$file"
       done
     '';

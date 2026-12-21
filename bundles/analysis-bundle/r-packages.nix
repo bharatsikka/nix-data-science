@@ -28,7 +28,7 @@
   "ggplot2"
   "ggrepel" # labels that do not overlap
   "ggridges"
-  "gt"
+  # "gt" needs V8, which does not build on Linux at the pin: #13
   "patchwork" # several plots in one
   "plotly"
   "rmarkdown"
