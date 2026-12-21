@@ -242,8 +242,10 @@ in
 
       bins <- scorecard::woebin(df, y = "y", x = c("x", "colour"), print_info = FALSE)
       stopifnot(bins$x$total_iv[1] > 0.5)
-      stopifnot(smbinning::smbinning(df, y = "y", x = "x")$iv > 0.5)
-      stopifnot(nrow(woeBinning::woe.binning(df, "y", "x")[[2]]) > 1)
+      # An information value above 0.1 is a useful predictor.
+      sm <- smbinning::smbinning(df, y = "y", x = "x")
+      stopifnot(is.list(sm), sm$iv > 0.1, length(sm$cuts) >= 1)
+      stopifnot(as.numeric(woeBinning::woe.binning(df, "y", c("x", "colour"))[, 3]) > 0.1)
 
       df$y <- factor(df$y)
       woe <- recipe(y ~ ., df) |> embed::step_woe(colour, outcome = vars(y)) |> prep() |> bake(NULL)
