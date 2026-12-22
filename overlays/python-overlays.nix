@@ -22,6 +22,8 @@ let
       package;
 in
 {
+  cmdstanpy = untestedOnIntelMacs prev.cmdstanpy;
+
   db-dtypes = untestedOnIntelMacs prev.db-dtypes;
 
   duckdb = untestedOnIntelMacs prev.duckdb;

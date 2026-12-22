@@ -213,6 +213,114 @@ in
       PY
     '';
 
+    # Bins and weights of evidence on data whose answer is known in advance.
+    binning = ''
+      python - <<'PY'
+      import category_encoders as ce
+      import numpy as np
+      import pandas as pd
+      from feature_engine.discretisation import DecisionTreeDiscretiser, EqualFrequencyDiscretiser
+      from feature_engine.encoding import WoEEncoder
+
+      rng = np.random.default_rng(1)
+      df = pd.DataFrame({"x": rng.normal(size=400), "colour": rng.choice(["red", "blue"], 400)})
+      y = pd.Series((df.x + (df.colour == "red") > 0.5).astype(int))
+
+      binned = EqualFrequencyDiscretiser(q=4, variables=["x"]).fit_transform(df)
+      assert sorted(binned.x.unique()) == [0, 1, 2, 3]
+      assert DecisionTreeDiscretiser(variables=["x"], regression=False, cv=3).fit(df, y).transform(df).x.nunique() > 1
+      woe = WoEEncoder(variables=["colour"]).fit(df, y).encoder_dict_["colour"]
+      assert woe["red"] > 0 > woe["blue"]
+      assert ce.TargetEncoder(cols=["colour"]).fit_transform(df, y).colour.nunique() == 2
+      PY
+
+      Rscript - <<'RSCRIPT'
+      suppressPackageStartupMessages(library(tidymodels))
+      set.seed(1)
+      # woeBinning takes factors, not strings.
+      df <- data.frame(x = rnorm(400), colour = factor(sample(c("red", "blue"), 400, replace = TRUE)))
+      # Random, with a known strength: bins that hold only one class have no
+      # weight of evidence, and smbinning leaves them out of its total.
+      df$y <- rbinom(400, 1, plogis(2 * df$x + 1.5 * (df$colour == "red")))
+
+      bins <- scorecard::woebin(df, y = "y", x = c("x", "colour"), print_info = FALSE)
+      stopifnot(bins$x$total_iv[1] > 0.5)
+      # An information value above 0.1 is a useful predictor.
+      sm <- smbinning::smbinning(df, y = "y", x = "x")
+      stopifnot(is.list(sm), sm$iv > 0.1, length(sm$cuts) >= 1)
+      stopifnot(as.numeric(woeBinning::woe.binning(df, "y", c("x", "colour"))[, 3]) > 0.1)
+
+      df$y <- factor(df$y)
+      woe <- recipe(y ~ ., df) |> embed::step_woe(colour, outcome = vars(y)) |> prep() |> bake(NULL)
+      stopifnot(n_distinct(woe$woe_colour) == 2)
+      RSCRIPT
+    '';
+
+    # Models that find a known pattern, explained, and two forecasts.
+    models = ''
+      python - <<'PY'
+      import lightgbm
+      import numpy as np
+      import pandas as pd
+      import shap
+      import xgboost
+      from imblearn.over_sampling import SMOTE
+      from prophet import Prophet
+
+      rng = np.random.default_rng(1)
+      x = rng.normal(size=(300, 3))
+      y = 2 * x[:, 0] + rng.normal(0, 0.1, 300)
+
+      booster = xgboost.XGBRegressor(n_estimators=50).fit(x, y)
+      assert booster.score(x, y) > 0.9
+      assert lightgbm.LGBMRegressor(n_estimators=50, verbose=-1).fit(x, y).score(x, y) > 0.9
+      values = shap.TreeExplainer(booster).shap_values(x)
+      assert np.abs(values).mean(axis=0).argmax() == 0
+
+      labels = (x[:, 0] > 1.2).astype(int)
+      _, balanced = SMOTE(random_state=1).fit_resample(x, labels)
+      assert balanced.mean() == 0.5
+
+      days = pd.DataFrame({"ds": pd.date_range("2026-01-01", periods=90)})
+      days["y"] = np.arange(90) + 5 * np.sin(np.arange(90) * 2 * np.pi / 7)
+      forecast = Prophet().fit(days).predict(days.tail(7))
+      assert abs(forecast.yhat - days.y.tail(7).values).max() < 3
+      PY
+
+      Rscript - <<'RSCRIPT'
+      suppressPackageStartupMessages({
+        library(tidymodels)
+        library(fable)
+      })
+      set.seed(1)
+      x <- matrix(rnorm(900), ncol = 3, dimnames = list(NULL, c("a", "b", "c")))
+      y <- 2 * x[, "a"] + rnorm(300, sd = 0.1)
+
+      booster <- xgboost::xgb.train(
+        params = list(objective = "reg:squarederror"),
+        data = xgboost::xgb.DMatrix(x, label = y),
+        nrounds = 50
+      )
+      stopifnot(cor(predict(booster, x), y) > 0.95)
+      importance <- colMeans(abs(shapviz::get_shap_values(shapviz::shapviz(booster, X_pred = x))))
+      stopifnot(names(which.max(importance)) == "a")
+      light <- lightgbm::lgb.train(
+        params = list(objective = "regression", verbose = -1),
+        data = lightgbm::lgb.Dataset(x, label = y),
+        nrounds = 50
+      )
+      stopifnot(cor(predict(light, x), y) > 0.95)
+
+      fitted <- workflow(y ~ a + b + c, linear_reg()) |> fit(data.frame(x, y))
+      stopifnot(abs(tidy(fitted)$estimate[2] - 2) < 0.05)
+
+      stopifnot(length(forecast::forecast(forecast::auto.arima(AirPassengers), h = 12)$mean) == 12)
+      stopifnot(nrow(tsibble::as_tsibble(AirPassengers) |> model(ETS(value)) |> forecast(h = 12)) == 12)
+      days <- data.frame(ds = seq(as.Date("2026-01-01"), by = "day", length.out = 90), y = 1:90)
+      stopifnot(nrow(predict(prophet::prophet(days), days)) == 90)
+      RSCRIPT
+    '';
+
     r = ''
       Rscript - <<'RSCRIPT'
       library(glmnet, quietly = TRUE)

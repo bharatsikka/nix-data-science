@@ -55,9 +55,46 @@ in
     ];
   };
 
+  # It loads Tk for its faster engine, which crashes R on Intel Macs when there
+  # is no screen, as in a build. There it starts with its R engine instead;
+  # `options(gsubfn.engine = "tcl")` before loading it asks for the other.
+  gsubfn =
+    if isDarwin && isx86_64 then
+      prev.gsubfn.overrideAttrs (old: {
+        postPatch = (old.postPatch or "") + ''
+          cat >> R/zzz.R <<'EOF'
+          .onLoad <- function(libname, pkgname) {
+            if (is.null(getOption("gsubfn.engine"))) options(gsubfn.engine = "R")
+          }
+          EOF
+        '';
+      })
+    else
+      prev.gsubfn;
+
   # poppler's pkg-config file requires poppler-data's, which nixpkgs leaves
   # out of this build.
   pdftools = prev.pdftools.overrideAttrs (old: {
     nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.poppler_data ];
   });
+
+  # It imports Tk without using it. On Intel Macs that crashes R, as for gsubfn;
+  # `prev` has it with the gsubfn from before the change above.
+  smbinning =
+    if isDarwin && isx86_64 then
+      (prev.smbinning.override {
+        depends = [
+          final.Formula
+          final.gsubfn
+          final.partykit
+          final.sqldf
+        ];
+      }).overrideAttrs
+        (old: {
+          postPatch = (old.postPatch or "") + ''
+            substituteInPlace NAMESPACE --replace-fail "tcltk," ""
+          '';
+        })
+    else
+      prev.smbinning;
 }
