@@ -54,7 +54,7 @@ let
     import time
     import urllib.request
 
-    for _ in range(120):
+    for _ in range(300):
         try:
             print(urllib.request.urlopen(sys.argv[1], timeout=5).read().decode())
             break
@@ -578,6 +578,8 @@ in
 
     prefect = ''
       export PREFECT_HOME="$PWD/prefect"
+      # The default of 20 seconds is too short for CI's Intel Macs.
+      export PREFECT_SERVER_EPHEMERAL_STARTUP_TIMEOUT_SECONDS=300
       # In a build this names a file that does not exist, and Prefect reads it.
       export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
       python - <<'PY'
