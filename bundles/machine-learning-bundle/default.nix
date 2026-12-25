@@ -5,6 +5,8 @@
   python = {
     environment = "python314";
     packages = import ./python-packages.nix;
+    # Its makers have no build for Intel Macs, and nixpkgs uses theirs.
+    notOnIntelMacs = [ "ray" ];
   };
   r = {
     environment = "r45";

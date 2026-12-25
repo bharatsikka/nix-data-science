@@ -22,6 +22,7 @@ let
               description = "A name from environments/.";
             };
             packages = names "${title} packages, by their names in nixpkgs.";
+            notOnIntelMacs = names "More packages, for every system but Intel Macs.";
           };
         }
       );

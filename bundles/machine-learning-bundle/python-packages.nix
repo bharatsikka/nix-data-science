@@ -19,6 +19,15 @@
   "shap" # explains models
   "xgboost"
 
+  # Several cores or machines, and tuning; also Ray, see default.nix
+  "bokeh" # plots, and Dask's dashboard
+  "dask"
+  "distributed" # Dask's cluster, on one machine or many
+  "joblib"
+  "multiprocess" # multiprocessing that takes functions from notebooks
+  "optuna"
+  "xarray"
+
   # Time series
   "prophet"
 ]

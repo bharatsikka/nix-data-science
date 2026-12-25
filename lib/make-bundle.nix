@@ -5,7 +5,7 @@
 bundle:
 let
   inherit (pkgs) lib;
-  inherit (pkgs.stdenv.hostPlatform) isDarwin isLinux;
+  inherit (pkgs.stdenv.hostPlatform) isDarwin isLinux isx86_64;
 
   inherit
     (lib.evalModules {
@@ -24,8 +24,10 @@ let
   hasPython = config.python != null;
   hasR = config.r != null;
   hasJava = config.java != null;
-  hasPythonPackage = name: hasPython && builtins.elem name config.python.packages;
-  hasRPackage = name: hasR && builtins.elem name config.r.packages;
+  packagesOf =
+    language: language.packages ++ lib.optionals (!(isDarwin && isx86_64)) language.notOnIntelMacs;
+  hasPythonPackage = name: hasPython && builtins.elem name (packagesOf config.python);
+  hasRPackage = name: hasR && builtins.elem name (packagesOf config.r);
 
   # An environment's interpreter, if it has the version the file says.
   interpreterOf =
@@ -57,7 +59,7 @@ let
     if environment ? replace then self else interpreter;
 
   python = pythonInterpreter.withPackages (
-    packages: map (find "Python package" packages) config.python.packages
+    packages: map (find "Python package" packages) (packagesOf config.python)
   );
 
   # R: nixpkgs takes only a plain set of changes. `fix` gives them the same
@@ -86,7 +88,7 @@ let
 
   r = pkgs.rWrapper.override {
     R = rInterpreter;
-    packages = map (find "R package" rPackages) config.r.packages;
+    packages = map (find "R package" rPackages) (packagesOf config.r);
     recommendedPackages = map (
       package: rPackages.${lib.removePrefix "r-" (lib.getName package)}
     ) pkgs.rWrapper.recommendedPackages;
@@ -198,6 +200,8 @@ let
     # Otherwise each report sends its size, the system and the versions to
     # ydata's server. Set it to an empty value to send them.
     // lib.optionalAttrs (hasPythonPackage "ydata-profiling") { YDATA_PROFILING_NO_ANALYTICS = "1"; }
+    # `ray start` reports its use to Ray's makers. Set it to 1 to allow that.
+    // lib.optionalAttrs (hasPythonPackage "ray") { RAY_USAGE_STATS_ENABLED = "0"; }
     # PySpark contains all of Spark, so sparklyr uses that copy too.
     // lib.optionalAttrs (hasPythonPackage "pyspark") {
       SPARK_HOME =
