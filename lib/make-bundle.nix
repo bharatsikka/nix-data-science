@@ -202,6 +202,10 @@ let
     // lib.optionalAttrs (hasPythonPackage "ydata-profiling") { YDATA_PROFILING_NO_ANALYTICS = "1"; }
     # `ray start` reports its use to Ray's makers. Set it to 1 to allow that.
     // lib.optionalAttrs (hasPythonPackage "ray") { RAY_USAGE_STATS_ENABLED = "0"; }
+    # MLflow and Prefect's server report theirs too. Set them the other way
+    # around to allow that.
+    // lib.optionalAttrs (hasPythonPackage "mlflow") { MLFLOW_DISABLE_TELEMETRY = "true"; }
+    // lib.optionalAttrs (hasPythonPackage "prefect") { PREFECT_SERVER_ANALYTICS_ENABLED = "false"; }
     # PySpark contains all of Spark, so sparklyr uses that copy too.
     // lib.optionalAttrs (hasPythonPackage "pyspark") {
       SPARK_HOME =
@@ -219,7 +223,7 @@ let
     # The variables travel with the programs, so `nix run` and
     # `nix profile install` behave like the shell.
     postBuild = ''
-      for program in python python3 R Rscript jupyter jupyter-lab emacs code codium positron; do
+      for program in python python3 R Rscript jupyter jupyter-lab mlflow pandas_profiling prefect ray ydata_profiling emacs code codium positron; do
         [ -e "$out/bin/$program" ] || continue
         target="$(readlink -f "$out/bin/$program")"
         rm "$out/bin/$program"

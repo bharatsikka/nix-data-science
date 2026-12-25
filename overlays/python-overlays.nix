@@ -50,6 +50,28 @@ in
 
   google-cloud-bigquery-storage = untestedOnIntelMacs prev.google-cloud-bigquery-storage;
 
+  # nixpkgs builds GitHub's source, which is without the web pages. mlflow-skinny
+  # has the same files again, so in an environment this one comes first.
+  mlflow = pkgs.lib.hiPrio (
+    prev.mlflow.overridePythonAttrs (old: {
+      postInstall = (old.postInstall or "") + ''
+        tar -xzf ${
+          pkgs.fetchPypi {
+            inherit (prev.mlflow) pname version;
+            hash = "sha256-In7jHGq/euOzw41MqHw1bhB1eHQMHv7onaQ/KlueO0c=";
+          }
+        } -C "$out/${final.python.sitePackages}" --strip-components=1 \
+          "mlflow-${prev.mlflow.version}/mlflow/server/js/build"
+      '';
+    })
+  );
+
+  # It works with Starlette 1, but allows it only from 3.13. nixpkgs copies its
+  # priority from mlflow.
+  mlflow-skinny = pkgs.lib.lowPrio (
+    prev.mlflow-skinny.overridePythonAttrs { pythonRelaxDeps = [ "starlette" ]; }
+  );
+
   narwhals = untestedOnIntelMacs prev.narwhals;
 
   optuna = untestedOnIntelMacs prev.optuna;
@@ -73,6 +95,25 @@ in
   plotnine = untestedOnIntelMacs prev.plotnine;
 
   plotly = untestedOnIntelMacs prev.plotly;
+
+  # nixpkgs' 3.8.3 needs a newer FastAPI than nixpkgs has. From PyPI, because
+  # GitHub's source is without the web pages.
+  prefect = prev.prefect.overridePythonAttrs (old: rec {
+    version = "3.7.6";
+    src = pkgs.fetchPypi {
+      inherit (old) pname;
+      inherit version;
+      hash = "sha256-81rnZTabwKtw1iL0bhY/ON+tmViehrqngCYhZrgVISw=";
+    };
+    # It copies its web pages into its own folder, which the Nix store refuses.
+    postPatch = old.postPatch + ''
+      substituteInPlace src/prefect/server/api/server.py --replace-fail \
+        "prefect.settings.PREFECT_UI_STATIC_DIRECTORY.value()" \
+        "prefect.settings.PREFECT_UI_STATIC_DIRECTORY.value() or str(prefect.settings.PREFECT_HOME.value() / 'ui')"
+    '';
+  });
+
+  py-key-value-aio = untestedOnIntelMacs prev.py-key-value-aio;
 
   # On Intel Macs, Apache's own build of the same version.
   pyarrow =
@@ -104,9 +145,33 @@ in
     else
       prev.pyarrow;
 
+  # The last one with a build for Intel Macs; this is the one for Python 3.13.
+  ray =
+    if isIntelMac then
+      prev.ray.overridePythonAttrs (old: rec {
+        version = "2.49.2";
+        src = pkgs.fetchPypi {
+          inherit (old) pname;
+          inherit version;
+          format = "wheel";
+          dist = "cp313";
+          python = "cp313";
+          abi = "cp313";
+          platform = "macosx_12_0_x86_64";
+          hash = "sha256-svTw/tk2+vaI6H/9zJNWwDRRPAAlmi8ahYnjRfz728A=";
+        };
+        meta = old.meta // {
+          platforms = old.meta.platforms ++ [ "x86_64-darwin" ];
+        };
+      })
+    else
+      prev.ray;
+
   shiny = untestedOnIntelMacs prev.shiny;
 
   shinychat = untestedOnIntelMacs prev.shinychat;
+
+  skops = untestedOnIntelMacs prev.skops;
 
   xarray = untestedOnIntelMacs prev.xarray;
 }
