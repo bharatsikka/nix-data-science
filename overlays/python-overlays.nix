@@ -22,7 +22,25 @@ let
       package;
 in
 {
+  # Node.js is there only to compile extensions of your own, and Intel Macs
+  # would first compile Node.js itself. Without it, Bokeh looks for `node` on PATH.
+  bokeh =
+    if isIntelMac then
+      prev.bokeh.overridePythonAttrs (old: {
+        patches = [ ];
+        build-system = builtins.filter (package: package.pname or "" != "nodejs") old.build-system;
+      })
+    else
+      prev.bokeh;
+
   cmdstanpy = untestedOnIntelMacs prev.cmdstanpy;
+
+  # Its arrays and data frames are only imported with what its tests need.
+  dask =
+    if isIntelMac then
+      (untestedOnIntelMacs prev.dask).overridePythonAttrs { pythonImportsCheck = [ "dask" ]; }
+    else
+      prev.dask;
 
   db-dtypes = untestedOnIntelMacs prev.db-dtypes;
 
@@ -33,6 +51,8 @@ in
   google-cloud-bigquery-storage = untestedOnIntelMacs prev.google-cloud-bigquery-storage;
 
   narwhals = untestedOnIntelMacs prev.narwhals;
+
+  optuna = untestedOnIntelMacs prev.optuna;
 
   pandas_3 = prev.pandas.overridePythonAttrs (old: rec {
     version = "3.0.6";
@@ -87,4 +107,6 @@ in
   shiny = untestedOnIntelMacs prev.shiny;
 
   shinychat = untestedOnIntelMacs prev.shinychat;
+
+  xarray = untestedOnIntelMacs prev.xarray;
 }

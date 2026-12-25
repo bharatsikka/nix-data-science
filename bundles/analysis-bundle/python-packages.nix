@@ -1,11 +1,14 @@
 [
   # Data
+  "dask" # data larger than memory, on every core
+  "distributed" # Dask's cluster and dashboard
   "numpy"
   "pandas"
   "pandera" # checks data frames against a schema
   "polars"
   "pyarrow" # Parquet and Arrow files
   "scipy"
+  "xarray" # labelled arrays
 
   # Files and databases
   "db-dtypes" # BigQuery results as data frames
@@ -24,6 +27,7 @@
 
   # Notebooks, plots, tables and apps
   "altair"
+  "bokeh"
   "great-tables"
   "ipykernel"
   "jupyterlab"

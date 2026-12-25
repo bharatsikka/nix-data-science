@@ -43,16 +43,18 @@ in
       RSCRIPT
     '';
 
-    # A Parquet file from Polars, read by DuckDB, Arrow, R and the terminal.
+    # A Parquet file from Polars, read by Dask, DuckDB, Arrow, R and the terminal.
     # BigQuery needs an account, so its clients are only loaded.
     parquet = ''
       python - <<'PY'
+      import dask.dataframe as dd
       import duckdb
       import polars as pl
       import pyarrow.parquet as pq
       from google.cloud import bigquery, bigquery_storage
 
       pl.DataFrame({"x": [1, 2, 3]}).write_parquet("x.parquet")
+      assert dd.read_parquet("x.parquet").x.sum().compute() == 6
       assert duckdb.sql("select sum(x) from 'x.parquet'").fetchone()[0] == 6
       assert pq.read_table("x.parquet").num_rows == 3
       PY
@@ -90,6 +92,9 @@ in
       import seaborn as sns
       import sqlalchemy
       import statsmodels.formula.api as smf
+      from bokeh.embed import file_html
+      from bokeh.plotting import figure
+      from bokeh.resources import INLINE
       from ydata_profiling import ProfileReport
 
       matplotlib.use("Agg")
@@ -106,6 +111,9 @@ in
       px.scatter(df, x="x", y="y").write_html("plotly.html")
       alt.Chart(df).mark_point().encode(x="x", y="y").save("altair.html")
       open("table.html", "w").write(gt.GT(df.head()).as_raw_html())
+      points = figure()
+      points.scatter(df.x, df.y)
+      open("bokeh.html", "w").write(file_html(points, INLINE))
 
       # The bundle turns off the report's message to ydata's server.
       assert os.environ["YDATA_PROFILING_NO_ANALYTICS"]
@@ -319,6 +327,78 @@ in
       days <- data.frame(ds = seq(as.Date("2026-01-01"), by = "day", length.out = 90), y = 1:90)
       stopifnot(nrow(predict(prophet::prophet(days), days)) == 90)
       RSCRIPT
+    '';
+
+    # Work on two processes with each package, and a study that finds a known
+    # minimum. A file, because the processes import the script again on Macs.
+    parallel = ''
+      cat > parallel.py <<'PY'
+      import multiprocessing
+      import urllib.request
+
+      import dask.array as da
+      import dask.dataframe as dd
+      import joblib
+      import multiprocess
+      import numpy as np
+      import optuna
+      import pandas as pd
+      import xarray as xr
+      from distributed import Client, LocalCluster
+
+
+      def square(x):
+          return x * x
+
+
+      if __name__ == "__main__":
+          with multiprocessing.Pool(2) as pool:
+              assert sum(pool.map(square, range(10))) == 285
+          with multiprocess.Pool(2) as pool:
+              assert sum(pool.map(lambda x: x * x, range(10))) == 285
+          assert sum(joblib.Parallel(n_jobs=2)(joblib.delayed(square)(x) for x in range(10))) == 285
+
+          with LocalCluster(n_workers=2, threads_per_worker=1, dashboard_address="127.0.0.1:0") as cluster:
+              with Client(cluster) as client:
+                  assert client.submit(square, 7).result() == 49
+                  df = dd.from_pandas(pd.DataFrame({"g": ["a", "b"] * 50, "x": range(100)}), npartitions=4)
+                  assert df.groupby("g").x.sum().compute()["a"] == 2450
+                  cube = xr.DataArray(da.ones((100, 100), chunks=50), dims=("day", "place"))
+                  assert (cube.sum("day").compute() == 100).all()
+                  # Without Bokeh, this page only says that it is missing.
+                  page = urllib.request.urlopen(f"http://127.0.0.1:{cluster.scheduler.http_server.port}/status")
+                  assert b"bokeh" in page.read().lower()
+
+          optuna.logging.set_verbosity(optuna.logging.WARNING)
+          study = optuna.create_study(sampler=optuna.samplers.TPESampler(seed=1))
+          study.optimize(lambda trial: (trial.suggest_float("x", -10, 10) - 2) ** 2, n_trials=60)
+          assert np.isclose(study.best_params["x"], 2, atol=0.5)
+      PY
+      python parallel.py
+    ''
+    + lib.optionalString (!(pkgs.stdenv.hostPlatform.isDarwin && pkgs.stdenv.hostPlatform.isx86_64)) ''
+
+      python - <<'PY'
+      import os
+      import tempfile
+
+      import ray
+
+      # The bundle turns off the reports to Ray's makers.
+      assert os.environ["RAY_USAGE_STATS_ENABLED"] == "0"
+      # Ray's sockets need a short path.
+      with tempfile.TemporaryDirectory(dir="/tmp") as folder:
+          ray.init(
+              num_cpus=2,
+              include_dashboard=False,
+              object_store_memory=100 * 1024**2,
+              _node_ip_address="127.0.0.1",
+              _temp_dir=os.path.realpath(folder),
+          )
+          square = ray.remote(lambda x: x * x)
+          assert sum(ray.get([square.remote(x) for x in range(10)])) == 285
+          ray.shutdown()
+      PY
     '';
 
     r = ''
