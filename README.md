@@ -248,7 +248,7 @@ that build, and builds it on your machine if not. At the pin in this repository:
 | From | What |
 |---|---|
 | the public cache, on all four systems | Python 3.12, 3.13 and 3.14, R 4.5.3, Emacs, and most Python packages and tools, such as NumPy, pandas 2.3, Polars, PySpark, JupyterLab and ruff |
-| its maker, ready-made | Java (Azul), VS Code (Microsoft), Positron (Posit, on Macs); on Intel Macs also Arrow (Apache); Ray (its makers), on Intel Macs an older one |
+| its maker, ready-made | Java (Azul), VS Code (Microsoft), Positron (Posit, on Macs); on Intel Macs also Arrow (Apache) and Ray 2.49 (Anyscale) |
 | your machine, on every system | R 4.4.3 and its packages, pandas 3.0.6, ggplot2 3.5.2, hermeval, interrogate, Feature-engine, MLflow, Prefect, ggmagnify, and the R packages the cache does not have, among them arrow, duckdb, DBI, dbplyr and sparklyr |
 | your machine, on Macs | more of the R packages: the cache has fewer for Macs |
 | your machine, on Intel Macs | Altair, great-tables, ydata-profiling, fastexcel, VisiData and Prophet; without Node.js Bokeh; and without their tests DuckDB for Python, the BigQuery client, Shiny, narwhals, pandera, plotnine, Plotly, cmdstanpy, Dask, Optuna, xarray, skops and py-key-value-aio |
