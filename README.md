@@ -47,6 +47,7 @@ ways build the same thing.
 | [hermeval-bundle](bundles/hermeval-bundle) | | | [hermeval](https://github.com/bharatsikka/hermeval), for evaluating language models, with its browser UI; llama.cpp and Ollama |
 | [machine-learning-bundle](bundles/machine-learning-bundle) | 3.14: scikit-learn, XGBoost, LightGBM, SHAP, imbalanced-learn, Feature-engine and category-encoders for binning and encoding, Prophet, Optuna, Dask, Ray (not on Intel Macs; `ray start` reports nothing to its makers), joblib, multiprocess, xarray, Bokeh, pandas, Polars, PyArrow, hermeval | 4.5: tidymodels, xgboost, lightgbm, glmnet, ranger, shapviz, scorecard, smbinning, woeBinning, embed, forecast, fable, prophet, dplyr, arrow | JupyterLab with both languages |
 | [package-building-bundle](bundles/package-building-bundle) | 3.13: ruff, black, mypy, interrogate, pytest, nox, Sphinx, build, twine | 4.5: devtools, roxygen2, testthat, lintr, styler, covr, pkgdown, rcmdcheck | air, uv, pre-commit, codespell, git, gh, a C compiler, what `R CMD check` needs |
+| [pipeline-bundle](bundles/pipeline-bundle) | 3.13: Prefect 3.7, MLflow, Dask, Ray (2.49 on Intel Macs), scikit-learn, pandas, PyArrow | 4.5: targets, tarchetypes, crew, visNetwork, dplyr | JupyterLab with both languages; [where runs are kept](#where-pipelines-keep-their-data) |
 | [spark-bundle](bundles/spark-bundle) | 3.13: PySpark, pandas, PyArrow | 4.5: sparklyr, dplyr, dbplyr, DBI, arrow | one Spark for both, on Java 17 |
 | [workstation-bundle](bundles/workstation-bundle) | as `analysis-bundle`, pytest | as `analysis-bundle`, devtools, testthat, lintr | Emacs, VS Code, git, gh, jq, ripgrep, csvkit, VisiData; on Macs Positron |
 
@@ -107,6 +108,8 @@ do not need. Names are those of
 | `jupyterlab` | Python | finds the bundle's kernels |
 | `ipykernel`, `IRkernel` | Python, R | add a kernel for the language |
 | `pyspark` | Python | becomes the Spark of sparklyr too; needs `java.environment` |
+| `mlflow` | Python | does not report its use; `MLFLOW_DISABLE_TELEMETRY=false` allows it |
+| `prefect` | Python | its server does not report its use; `PREFECT_SERVER_ANALYTICS_ENABLED=true` allows it |
 | `ray` | Python | does not report its use; `RAY_USAGE_STATS_ENABLED=1` allows it |
 | `emacs`, `vscode`, `vscodium`, `positron` | tools | start with the bundle's Python, R and tools |
 
@@ -120,6 +123,20 @@ function typed into a notebook. `multiprocess` and joblib do.
 `system-packages.nix` can also have `linux` and `darwin`, for tools on one of
 the two only, `emacsPackages` and `vscodeExtensions`. The
 [workstation-bundle](bundles/workstation-bundle/system-packages.nix) uses most of them.
+
+### Where pipelines keep their data
+
+The bundle does not set this up, so each tool uses its own default:
+
+| Tool | Keeps its runs in | To choose another place |
+|---|---|---|
+| Prefect | `~/.prefect` | `PREFECT_HOME=/path/to/folder` |
+| MLflow | `mlflow.db` and `mlruns/` in the folder you start it in | `MLFLOW_TRACKING_URI=sqlite:////path/to/mlflow.db` for the runs, `mlflow server --artifacts-destination` for the files |
+| targets | `_targets/` next to `_targets.R` | `targets::tar_config_set(store = "/path/to/folder")` |
+
+`prefect server start` and `mlflow server` show the runs in the browser. Both
+answer only to your own machine, unless `--host` says otherwise. If a Mac says
+that port 5000 is in use, that is often AirPlay: add `--port 5001`.
 
 ## Choose the versions
 
@@ -231,10 +248,10 @@ that build, and builds it on your machine if not. At the pin in this repository:
 | From | What |
 |---|---|
 | the public cache, on all four systems | Python 3.12, 3.13 and 3.14, R 4.5.3, Emacs, and most Python packages and tools, such as NumPy, pandas 2.3, Polars, PySpark, JupyterLab and ruff |
-| its maker, ready-made | Java (Azul), VS Code (Microsoft), Positron (Posit, on Macs); on Intel Macs also Arrow (Apache) |
-| your machine, on every system | R 4.4.3 and its packages, pandas 3.0.6, ggplot2 3.5.2, hermeval, interrogate, Feature-engine, ggmagnify, and the R packages the cache does not have, among them arrow, duckdb, DBI, dbplyr and sparklyr |
+| its maker, ready-made | Java (Azul), VS Code (Microsoft), Positron (Posit, on Macs); on Intel Macs also Arrow (Apache) and Ray 2.49 (Anyscale) |
+| your machine, on every system | R 4.4.3 and its packages, pandas 3.0.6, ggplot2 3.5.2, hermeval, interrogate, Feature-engine, MLflow, Prefect, ggmagnify, and the R packages the cache does not have, among them arrow, duckdb, DBI, dbplyr and sparklyr |
 | your machine, on Macs | more of the R packages: the cache has fewer for Macs |
-| your machine, on Intel Macs | Altair, great-tables, ydata-profiling, fastexcel, VisiData and Prophet; without Node.js Bokeh; and without their tests DuckDB for Python, the BigQuery client, Shiny, narwhals, pandera, plotnine, Plotly, cmdstanpy, Dask, Optuna and xarray |
+| your machine, on Intel Macs | Altair, great-tables, ydata-profiling, fastexcel, VisiData and Prophet; without Node.js Bokeh; and without their tests DuckDB for Python, the BigQuery client, Shiny, narwhals, pandera, plotnine, Plotly, cmdstanpy, Dask, Optuna, xarray, skops and py-key-value-aio |
 
 For each bundle, on a machine that has nothing yet:
 
@@ -245,6 +262,7 @@ For each bundle, on a machine that has nothing yet:
 | hermeval-bundle | 0.5 GB | hermeval | hermeval; on Intel also Shiny |
 | machine-learning-bundle | 2.3 GB | 62 R packages, hermeval, Feature-engine | 139 R packages, hermeval, Feature-engine; on Intel also the Python ones above |
 | package-building-bundle | 1.2 GB | 27 R packages, interrogate | 46 R packages, interrogate |
+| pipeline-bundle | 1.7 GB | 12 R packages, MLflow, Prefect | 20 R packages, MLflow, Prefect; on Intel also the Python ones above |
 | spark-bundle | 1.7 GB | 7 R packages | 16 R packages |
 | workstation-bundle | 2.1 GB | 58 R packages, Emacs packages | 109 R packages, Emacs packages; on Intel also the Python ones above |
 | newer-pandas-bundle | 0.3 GB | pandas 3 | pandas 3 |

@@ -16,6 +16,53 @@ let
     patchShebangs --build spark/bin
     export SPARK_HOME="$PWD/spark"
   '';
+
+  # Starts Ray and runs a function on it.
+  ray = ''
+    python - <<'PY'
+    import os
+    import tempfile
+
+    import ray
+
+    # The bundle turns off the reports to Ray's makers.
+    assert os.environ["RAY_USAGE_STATS_ENABLED"] == "0"
+    # Ray's sockets need a short path.
+    with tempfile.TemporaryDirectory(dir="/tmp") as folder:
+        ray.init(
+            num_cpus=2,
+            include_dashboard=False,
+            object_store_memory=100 * 1024**2,
+            _node_ip_address="127.0.0.1",
+            _temp_dir=os.path.realpath(folder),
+        )
+        square = ray.remote(lambda x: x * x)
+        assert sum(ray.get([square.remote(x) for x in range(10)])) == 285
+        ray.shutdown()
+    PY
+    ray start --help > /dev/null
+  '';
+
+  # Other builds on a Mac use the same ports.
+  freePort = ''
+    port="$(python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+  '';
+
+  # Waits for a server's web page, and prints it.
+  page = pkgs.writeText "page.py" ''
+    import sys
+    import time
+    import urllib.request
+
+    for _ in range(300):
+        try:
+            print(urllib.request.urlopen(sys.argv[1], timeout=5).read().decode())
+            break
+        except OSError:
+            time.sleep(1)
+    else:
+        sys.exit(f"no answer from {sys.argv[1]}")
+  '';
 in
 {
   analysis-bundle = {
@@ -376,30 +423,9 @@ in
       PY
       python parallel.py
     ''
-    + lib.optionalString (!(pkgs.stdenv.hostPlatform.isDarwin && pkgs.stdenv.hostPlatform.isx86_64)) ''
-
-      python - <<'PY'
-      import os
-      import tempfile
-
-      import ray
-
-      # The bundle turns off the reports to Ray's makers.
-      assert os.environ["RAY_USAGE_STATS_ENABLED"] == "0"
-      # Ray's sockets need a short path.
-      with tempfile.TemporaryDirectory(dir="/tmp") as folder:
-          ray.init(
-              num_cpus=2,
-              include_dashboard=False,
-              object_store_memory=100 * 1024**2,
-              _node_ip_address="127.0.0.1",
-              _temp_dir=os.path.realpath(folder),
-          )
-          square = ray.remote(lambda x: x * x)
-          assert sum(ray.get([square.remote(x) for x in range(10)])) == 285
-          ray.shutdown()
-      PY
-    '';
+    + lib.optionalString (
+      !(pkgs.stdenv.hostPlatform.isDarwin && pkgs.stdenv.hostPlatform.isx86_64)
+    ) ray;
 
     r = ''
       Rscript - <<'RSCRIPT'
@@ -543,6 +569,110 @@ in
       devtools::document("demo")
       stopifnot(file.exists("demo/man/double_it.Rd"))
       rcmdcheck::rcmdcheck("demo", args = "--no-manual", error_on = "warning")
+      RSCRIPT
+    '';
+  };
+
+  pipeline-bundle = {
+    inherit ray;
+
+    prefect = ''
+      export PREFECT_HOME="$PWD/prefect"
+      # The default of 20 seconds is too short for CI's Intel Macs.
+      export PREFECT_SERVER_EPHEMERAL_STARTUP_TIMEOUT_SECONDS=300
+      # In a build this names a file that does not exist, and Prefect reads it.
+      export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
+      python - <<'PY'
+      from prefect import flow, task
+      from prefect.settings import get_current_settings
+
+      # The bundle turns off the reports to Prefect's makers.
+      assert not get_current_settings().server.analytics_enabled
+      attempts = []
+
+
+      @task(retries=1)
+      def load():
+          attempts.append(1)
+          if len(attempts) == 1:
+              raise ConnectionError("once")
+          return [1, 2, 3]
+
+
+      @task
+      def total(numbers):
+          return sum(numbers)
+
+
+      @flow
+      def pipeline():
+          return total(load())
+
+
+      assert pipeline() == 6
+      assert len(attempts) == 2
+      PY
+
+      ${freePort}
+      prefect server start --host 127.0.0.1 --port "$port" < /dev/null &
+      trap 'kill %1' EXIT
+      python ${page} "http://127.0.0.1:$port/" > page.html
+      grep -q '<script' page.html
+    '';
+
+    mlflow = ''
+      python - <<'PY'
+      import mlflow
+      from mlflow.telemetry.utils import is_telemetry_disabled
+      from sklearn.datasets import load_iris
+      from sklearn.linear_model import LogisticRegression
+
+      # The bundle turns off the reports to MLflow's makers.
+      assert is_telemetry_disabled()
+      x, y = load_iris(return_X_y=True)
+      with mlflow.start_run() as run:
+          model = LogisticRegression(max_iter=1000).fit(x, y)
+          mlflow.log_metric("accuracy", model.score(x, y))
+          uri = mlflow.sklearn.log_model(model, name="model").model_uri
+      assert mlflow.get_run(run.info.run_id).data.metrics["accuracy"] > 0.9
+      assert (mlflow.sklearn.load_model(uri).predict(x) == model.predict(x)).all()
+      PY
+
+      ${freePort}
+      mlflow server --host 127.0.0.1 --port "$port" --workers 1 &
+      trap 'kill %1' EXIT
+      python ${page} "http://127.0.0.1:$port/" > page.html
+      grep -q '<script' page.html
+    '';
+
+    # The second run has nothing left to do, and a changed step runs only what
+    # depends on it.
+    targets = ''
+      Rscript - <<'RSCRIPT'
+      library(targets)
+      write <- function(factor) {
+        writeLines(c(
+          "library(targets)",
+          "tar_option_set(controller = crew::crew_controller_local(workers = 2))",
+          "list(",
+          "  tar_target(numbers, 1:3),",
+          paste0("  tar_target(total, sum(numbers) * ", factor, "),"),
+          "  tarchetypes::tar_map(list(power = 2:3), tar_target(raised, sum(numbers^power)))",
+          ")"
+        ), "_targets.R")
+      }
+      done <- function() with(tar_progress(), sort(name[progress == "completed"]))
+
+      write(1)
+      tar_make()
+      stopifnot(length(done()) == 4, tar_read(total) == 6, tar_read(raised_3) == 36)
+      stopifnot(inherits(tar_visnetwork(), "visNetwork"))
+      tar_make()
+      stopifnot(length(done()) == 0)
+      write(2)
+      stopifnot(identical(tar_outdated(), "total"))
+      tar_make()
+      stopifnot(identical(done(), "total"), tar_read(total) == 12)
       RSCRIPT
     '';
   };
