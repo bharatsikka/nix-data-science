@@ -22,6 +22,8 @@ let
       package;
 in
 {
+  accelerate = untestedOnIntelMacs prev.accelerate;
+
   # Node.js is there only to compile extensions of your own, and Intel Macs
   # would first compile Node.js itself. Without it, Bokeh looks for `node` on PATH.
   bokeh =
@@ -33,6 +35,8 @@ in
     else
       prev.bokeh;
 
+  chromadb = untestedOnIntelMacs prev.chromadb;
+
   cmdstanpy = untestedOnIntelMacs prev.cmdstanpy;
 
   # Its arrays and data frames are only imported with what its tests need.
@@ -42,6 +46,8 @@ in
     else
       prev.dask;
 
+  datasets = untestedOnIntelMacs prev.datasets;
+
   db-dtypes = untestedOnIntelMacs prev.db-dtypes;
 
   duckdb = untestedOnIntelMacs prev.duckdb;
@@ -49,6 +55,22 @@ in
   google-cloud-bigquery = untestedOnIntelMacs prev.google-cloud-bigquery;
 
   google-cloud-bigquery-storage = untestedOnIntelMacs prev.google-cloud-bigquery-storage;
+
+  gradio = untestedOnIntelMacs prev.gradio;
+
+  gradio-client = untestedOnIntelMacs prev.gradio-client;
+
+  # Pydantic AI needs this one and LlamaIndex the older griffe, with the same
+  # files. LlamaIndex works with both, so in an environment this one comes first.
+  griffelib = pkgs.lib.hiPrio prev.griffelib;
+
+  litellm = untestedOnIntelMacs prev.litellm;
+
+  # llama-index-cli has the same command, so in an environment this one comes
+  # first.
+  llama-index = pkgs.lib.hiPrio prev.llama-index;
+
+  llama-index-core = untestedOnIntelMacs prev.llama-index-core;
 
   # nixpkgs builds GitHub's source, which is without the web pages. mlflow-skinny
   # has the same files again, so in an environment this one comes first.
@@ -76,6 +98,8 @@ in
 
   optuna = untestedOnIntelMacs prev.optuna;
 
+  outlines = untestedOnIntelMacs prev.outlines;
+
   pandas_3 = prev.pandas.overridePythonAttrs (old: rec {
     version = "3.0.6";
     src = pkgs.fetchFromGitHub {
@@ -92,9 +116,11 @@ in
 
   pandera = untestedOnIntelMacs prev.pandera;
 
-  plotnine = untestedOnIntelMacs prev.plotnine;
+  peft = untestedOnIntelMacs prev.peft;
 
   plotly = untestedOnIntelMacs prev.plotly;
+
+  plotnine = untestedOnIntelMacs prev.plotnine;
 
   # nixpkgs' 3.8.3 needs a newer FastAPI than nixpkgs has. From PyPI, because
   # GitHub's source is without the web pages.
@@ -167,11 +193,29 @@ in
     else
       prev.ray;
 
+  sentence-transformers = untestedOnIntelMacs prev.sentence-transformers;
+
   shiny = untestedOnIntelMacs prev.shiny;
 
   shinychat = untestedOnIntelMacs prev.shinychat;
 
   skops = untestedOnIntelMacs prev.skops;
+
+  spacy = untestedOnIntelMacs prev.spacy;
+
+  # wandb is optional for it, and takes long to compile. Its tests also fail when
+  # the machine is busy.
+  spacy-loggers =
+    if isIntelMac then
+      prev.spacy-loggers.overridePythonAttrs (old: {
+        dependencies = builtins.filter (package: package.pname != "wandb") old.dependencies;
+      })
+    else
+      prev.spacy-loggers;
+
+  tokenizers = untestedOnIntelMacs prev.tokenizers;
+
+  transformers = untestedOnIntelMacs prev.transformers;
 
   xarray = untestedOnIntelMacs prev.xarray;
 }
