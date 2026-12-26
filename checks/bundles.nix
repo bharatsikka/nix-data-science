@@ -2,6 +2,9 @@
 # bundle on PATH.
 { lib, pkgs }:
 let
+  inherit (pkgs.stdenv.hostPlatform) isDarwin isx86_64;
+  isIntelMac = isDarwin && isx86_64;
+
   # The build sandbox has no network, so Spark must not look up the machine's
   # own name. On Linux it also has no /usr/bin/env, which Spark's scripts start
   # with, so the test runs a copy of them.
@@ -252,6 +255,24 @@ in
 
   };
 
+  coding-agents-bundle = {
+    # What the agents do needs a model, and so the network. Here each one only
+    # starts.
+    versions =
+      # Gemini CLI asks macOS for the processor. Terminals have this on PATH, and
+      # builds do not.
+      lib.optionalString isDarwin ''
+        export PATH="$PATH:${pkgs.sysctl}/bin"
+      ''
+      + ''
+        for agent in claude codex crush gemini goose opencode pi qwen; do
+          echo "$agent:"
+          "$agent" --version
+        done
+      ''
+      + lib.optionalString (!isIntelMac) "aider --version";
+  };
+
   machine-learning-bundle = {
     python = ''
       python - <<'PY'
@@ -423,9 +444,7 @@ in
       PY
       python parallel.py
     ''
-    + lib.optionalString (
-      !(pkgs.stdenv.hostPlatform.isDarwin && pkgs.stdenv.hostPlatform.isx86_64)
-    ) ray;
+    + lib.optionalString (!isIntelMac) ray;
 
     r = ''
       Rscript - <<'RSCRIPT'
@@ -810,7 +829,7 @@ in
     '';
 
   }
-  // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+  // lib.optionalAttrs isDarwin {
     positron = ''
       # The bundle's command starts the package's, which has the settings.
       positron="$(grep -aoE '/nix/store/[^/]*-positron-[^/]*/bin/positron' "$(command -v positron)" | head -1)"

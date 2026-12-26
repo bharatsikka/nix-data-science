@@ -155,7 +155,8 @@ let
   toolNames =
     config.system.tools
     ++ lib.optionals isLinux config.system.linux
-    ++ lib.optionals isDarwin config.system.darwin;
+    ++ lib.optionals isDarwin config.system.darwin
+    ++ lib.optionals (!(isDarwin && isx86_64)) config.system.notOnIntelMacs;
   chosen = lib.partition (name: editors ? ${name}) toolNames;
   tools = map (find "program" pkgs) chosen.wrong;
 

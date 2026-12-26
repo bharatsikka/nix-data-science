@@ -57,6 +57,7 @@ in
       tools = names "Programs, by their names in nixpkgs.";
       linux = names "Programs on Linux only.";
       darwin = names "Programs on Macs only.";
+      notOnIntelMacs = names "Programs for every system but Intel Macs.";
       emacsPackages = names "Packages for Emacs, if `emacs` is one of the tools.";
       vscodeExtensions = names "Extensions for VS Code, if `vscode` is one of the tools.";
     };

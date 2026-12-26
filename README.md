@@ -44,6 +44,7 @@ ways build the same thing.
 | Bundle | Python | R | Also |
 |---|---|---|---|
 | [analysis-bundle](bundles/analysis-bundle) (default) | 3.13: pandas, Polars, PyArrow, Dask, xarray, pandera, DuckDB, BigQuery, SQLAlchemy, openpyxl, XlsxWriter, fastexcel, xlrd, SciPy, statsmodels, ydata-profiling (it sends nothing to its maker), Matplotlib, seaborn, Plotly, Bokeh, Altair, plotnine, great-tables, Shiny, ruff | 4.5: tidyverse, data.table, dbplyr, DBI, arrow, DuckDB, bigrquery, readxl, writexl, openxlsx2, janitor, skimr, broom, lme4, ggplot2, patchwork, ggrepel, ggridges, viridis, plotly, R Markdown, pdftools | JupyterLab with both languages, the `duckdb` and `pqrs` (Parquet) commands, csvkit and VisiData for Excel and CSV files, pandoc |
+| [coding-agents-bundle](bundles/coding-agents-bundle) | | | Coding agents for the terminal: Aider (not on Intel Macs), Claude Code, Codex, Crush, Gemini CLI, Goose, OpenCode, pi and Qwen Code |
 | [hermeval-bundle](bundles/hermeval-bundle) | | | [hermeval](https://github.com/bharatsikka/hermeval), for evaluating language models, with its browser UI; llama.cpp and Ollama |
 | [machine-learning-bundle](bundles/machine-learning-bundle) | 3.14: scikit-learn, XGBoost, LightGBM, SHAP, imbalanced-learn, Feature-engine and category-encoders for binning and encoding, Prophet, Optuna, Dask, Ray (not on Intel Macs; `ray start` reports nothing to its makers), joblib, multiprocess, xarray, Bokeh, pandas, Polars, PyArrow, hermeval | 4.5: tidymodels, xgboost, lightgbm, glmnet, ranger, shapviz, scorecard, smbinning, woeBinning, embed, forecast, fable, prophet, dplyr, arrow | JupyterLab with both languages |
 | [package-building-bundle](bundles/package-building-bundle) | 3.13: ruff, black, mypy, interrogate, pytest, nox, Sphinx, build, twine | 4.5: devtools, roxygen2, testthat, lintr, styler, covr, pkgdown, rcmdcheck | air, uv, pre-commit, codespell, git, gh, a C compiler, what `R CMD check` needs |
@@ -113,8 +114,8 @@ do not need. Names are those of
 | `ray` | Python | does not report its use; `RAY_USAGE_STATS_ENABLED=1` allows it |
 | `emacs`, `vscode`, `vscodium`, `positron` | tools | start with the bundle's Python, R and tools |
 
-For a package that Intel Macs cannot have, `python` and `r` take a second list,
-`notOnIntelMacs`, as in the
+For a package that Intel Macs cannot have, `python`, `r` and `system` take a
+second list, `notOnIntelMacs`, as in the
 [machine-learning-bundle](bundles/machine-learning-bundle/default.nix).
 
 On Macs, `multiprocessing` starts each process anew, so it does not find a
@@ -123,6 +124,18 @@ function typed into a notebook. `multiprocess` and joblib do.
 `system-packages.nix` can also have `linux` and `darwin`, for tools on one of
 the two only, `emacsPackages` and `vscodeExtensions`. The
 [workstation-bundle](bundles/workstation-bundle/system-packages.nix) uses most of them.
+
+### Use a coding agent with another bundle
+
+An agent uses the Python and R it finds on `PATH`. So start it with both bundles:
+
+```sh
+nix shell github:bharatsikka/nix-data-science#analysis-bundle github:bharatsikka/nix-data-science#coding-agents-bundle -c opencode
+```
+
+Log in as each agent asks, or set its API key in your own environment. Never put
+a key in a Nix file: everyone on the machine can read the Nix store. The bundle
+does not change the agents' settings, also not those for reports to their makers.
 
 ### Where pipelines keep their data
 
@@ -248,8 +261,8 @@ that build, and builds it on your machine if not. At the pin in this repository:
 | From | What |
 |---|---|
 | the public cache, on all four systems | Python 3.12, 3.13 and 3.14, R 4.5.3, Emacs, and most Python packages and tools, such as NumPy, pandas 2.3, Polars, PySpark, JupyterLab and ruff |
-| its maker, ready-made | Java (Azul), VS Code (Microsoft), Positron (Posit, on Macs); on Intel Macs also Arrow (Apache) and Ray 2.49 (Anyscale) |
-| your machine, on every system | R 4.4.3 and its packages, pandas 3.0.6, ggplot2 3.5.2, hermeval, interrogate, Feature-engine, MLflow, Prefect, ggmagnify, and the R packages the cache does not have, among them arrow, duckdb, DBI, dbplyr and sparklyr |
+| its maker, ready-made | Claude Code (Anthropic), Java (Azul), VS Code (Microsoft), Positron (Posit, on Macs); on Intel Macs also Arrow (Apache) and Ray 2.49 (Anyscale) |
+| your machine, on every system | R 4.4.3 and its packages, pandas 3.0.6, ggplot2 3.5.2, Crush, hermeval, interrogate, Feature-engine, MLflow, Prefect, ggmagnify, and the R packages the cache does not have, among them arrow, duckdb, DBI, dbplyr and sparklyr |
 | your machine, on Macs | more of the R packages: the cache has fewer for Macs |
 | your machine, on Intel Macs | Altair, great-tables, ydata-profiling, fastexcel, VisiData and Prophet; without Node.js Bokeh; and without their tests DuckDB for Python, the BigQuery client, Shiny, narwhals, pandera, plotnine, Plotly, cmdstanpy, Dask, Optuna, xarray, skops and py-key-value-aio |
 
@@ -259,6 +272,7 @@ For each bundle, on a machine that has nothing yet:
 |---|---|---|---|
 | minimal-bundle | 0.3 GB | nothing to compile | nothing to compile |
 | analysis-bundle | 1.7 GB | 38 R packages | 83 R packages; on Intel also the Python ones above |
+| coding-agents-bundle | 1.8 GB | Crush | Crush |
 | hermeval-bundle | 0.5 GB | hermeval | hermeval; on Intel also Shiny |
 | machine-learning-bundle | 2.3 GB | 62 R packages, hermeval, Feature-engine | 139 R packages, hermeval, Feature-engine; on Intel also the Python ones above |
 | package-building-bundle | 1.2 GB | 27 R packages, interrogate | 46 R packages, interrogate |
@@ -345,8 +359,9 @@ unnoticed.
   flake without needing flakes. The same source is also a
   [Python package](pkgs/python-packages/by-name/hermeval.nix) for any bundle's
   Python. `nix flake update hermeval` moves both.
-- **Unfree software is allowed by name.** There are two exceptions, VS Code and
-  Positron. Both are downloaded from their makers, under their makers' terms.
+- **Unfree software is allowed by name.** There are four exceptions: Claude Code,
+  Crush, Positron and VS Code. Crush is built from its source, and the others are
+  downloaded from their makers. Each has its maker's terms.
 
 [How it works, and why](docs/design.md) explains the problems behind these,
 such as why Positron cannot see an R that Nix installed.
