@@ -46,6 +46,23 @@ let
     ray start --help > /dev/null
   '';
 
+  # llama.cpp serves a very small model (MIT licence) on $port, as `tiny`.
+  tinyModel =
+    let
+      model = pkgs.fetchurl {
+        url = "https://huggingface.co/ggml-org/models-moved/resolve/499bc8821c6b12b4e53c5bffcb21ec206f212d81/tinyllamas/stories260K.gguf";
+        hash = "sha256-Jwy6G9UQn0LQM1D2BAYCRWBGTbFzwOOH2R8EJtO9JW0=";
+      };
+    in
+    ''
+      port=$((20000 + RANDOM % 20000))
+      llama-server -m ${model} --alias tiny --port "$port" -c 512 -np 1 > server.log 2>&1 &
+      for _ in $(seq 60); do
+        grep -q "listening on" server.log && break
+        sleep 1
+      done
+    '';
+
   # Other builds on a Mac use the same ports.
   freePort = ''
     port="$(python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
@@ -271,6 +288,149 @@ in
         done
       ''
       + lib.optionalString (!isIntelMac) "aider --version";
+  };
+
+  llm-bundle = {
+    # Each client gets an answer from the same model. It knows only children's
+    # stories, so what it says does not matter.
+    chat = ''
+      # In a build this names a file that does not exist, and the clients read it.
+      export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
+      ${tinyModel}
+      export OPENAI_BASE_URL="http://127.0.0.1:$port/v1" OPENAI_API_KEY=none
+
+      python - <<'PY'
+      import os
+
+      import litellm
+      from langchain_openai import ChatOpenAI
+      from langgraph.graph import END, START, MessagesState, StateGraph
+      from openai import OpenAI
+
+      question = [{"role": "user", "content": "Once upon a time"}]
+      url = os.environ["OPENAI_BASE_URL"]
+
+      answer = OpenAI().chat.completions.create(model="tiny", messages=question, max_tokens=20)
+      assert answer.choices[0].message.content
+      answer = litellm.completion("openai/tiny", question, api_base=url, max_tokens=20)
+      assert answer.choices[0].message.content
+
+      model = ChatOpenAI(model="tiny", max_tokens=20)
+      graph = StateGraph(MessagesState)
+      graph.add_node("model", lambda state: {"messages": [model.invoke(state["messages"])]})
+      graph.add_edge(START, "model")
+      graph.add_edge("model", END)
+      assert graph.compile().invoke({"messages": question})["messages"][-1].content
+      PY
+
+      Rscript - <<'RSCRIPT'
+      chat <- ellmer::chat_openai_compatible(
+        Sys.getenv("OPENAI_BASE_URL"),
+        model = "tiny",
+        credentials = \() "none",
+        params = ellmer::params(max_tokens = 20)
+      )
+      stopifnot(nzchar(chat$chat("Once upon a time")))
+      RSCRIPT
+    '';
+
+    # Trains a new, tiny model, as there is no network to download one.
+    train = ''
+      python - <<'PY'
+      import os
+
+      from datasets import Dataset
+      from peft import LoraConfig
+      from tokenizers import Tokenizer, models, pre_tokenizers
+      from transformers import LlamaConfig, LlamaForCausalLM, PreTrainedTokenizerFast
+      from trl import SFTConfig, SFTTrainer
+
+      # The bundle turns off the reports.
+      assert os.environ["HF_HUB_DISABLE_TELEMETRY"] == "1"
+
+      words = ["<pad>", "<eos>", "<unk>", "once", "upon", "a", "time"]
+      tokenizer = Tokenizer(models.WordLevel({w: i for i, w in enumerate(words)}, "<unk>"))
+      tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+      tokenizer = PreTrainedTokenizerFast(
+          tokenizer_object=tokenizer, pad_token="<pad>", eos_token="<eos>", unk_token="<unk>"
+      )
+      model = LlamaForCausalLM(
+          LlamaConfig(
+              vocab_size=len(words),
+              hidden_size=16,
+              intermediate_size=32,
+              num_hidden_layers=1,
+              num_attention_heads=2,
+          )
+      )
+      trainer = SFTTrainer(
+          model=model,
+          args=SFTConfig(output_dir="out", max_steps=2, report_to="none", use_cpu=True, bf16=False),
+          train_dataset=Dataset.from_dict({"text": ["once upon a time"] * 8}),
+          processing_class=tokenizer,
+          peft_config=LoraConfig(target_modules=["q_proj", "v_proj"], task_type="CAUSAL_LM"),
+      )
+      trainer.train()
+      trainer.save_model("out")
+      assert os.path.exists("out/adapter_model.safetensors")
+      PY
+    '';
+
+    # Finds a document by its vector, in both languages, and loads the rest.
+    search = ''
+      # In a build this names a file that does not exist, and the clients read it.
+      export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
+      python - <<'PY'
+      import os
+
+      import anthropic
+      import chromadb
+      import faiss
+      import gradio as gr
+      import hermeval
+      import instructor
+      import langchain_anthropic
+      import langchain_ollama
+      import llama_index.core
+      import mcp
+      import numpy as np
+      import ollama
+      import outlines
+      import pydantic_ai
+      import sentence_transformers
+      import shiny
+      import tiktoken
+      from banks.utils import parse_params_from_docstring
+      from google import genai
+
+      # LlamaIndex's prompts, with the griffe of Pydantic AI.
+      assert "x" in parse_params_from_docstring("Text.\n\nArgs:\n    x (int): A number.")
+
+      vectors = np.eye(3, dtype="float32")
+      index = faiss.IndexFlatL2(3)
+      index.add(vectors)
+      assert index.search(vectors[1:2], 1)[1][0][0] == 1
+
+      documents = chromadb.EphemeralClient().create_collection("documents")
+      documents.add(ids=["a", "b", "c"], embeddings=vectors, documents=["one", "two", "three"])
+      assert documents.query(query_embeddings=vectors[1:2], n_results=1)["ids"] == [["b"]]
+
+      assert os.environ["GRADIO_ANALYTICS_ENABLED"] == "False"
+      assert not gr.Interface(lambda x: x, "text", "text").analytics_enabled
+      PY
+
+      Rscript - <<'RSCRIPT'
+      for (package in c("btw", "chores", "gander", "mall", "mcptools", "ollamar", "querychat", "shinychat", "vitals"))
+        library(package, character.only = TRUE)
+
+      store <- ragnar::ragnar_store_create(":memory:", embed = \(x) matrix(nchar(x), ncol = 1), version = 1)
+      ragnar::ragnar_store_insert(store, data.frame(text = c("one", "three")))
+      found <- ragnar::ragnar_retrieve_vss(store, "seven", top_k = 1, method = "euclidean_distance")
+      stopifnot(found$text == "three")
+      RSCRIPT
+
+      ollama --version
+    '';
   };
 
   machine-learning-bundle = {
@@ -742,51 +902,38 @@ in
   hermeval-bundle = {
     # A real evaluation: llama.cpp serves a very small model (MIT licence), and
     # hermeval finds that the weights it loaded are the ones in the spec.
-    run =
-      let
-        model = pkgs.fetchurl {
-          url = "https://huggingface.co/ggml-org/models-moved/resolve/499bc8821c6b12b4e53c5bffcb21ec206f212d81/tinyllamas/stories260K.gguf";
-          hash = "sha256-Jwy6G9UQn0LQM1D2BAYCRWBGTbFzwOOH2R8EJtO9JW0=";
-        };
-      in
-      ''
-        port=$((20000 + RANDOM % 20000))
-        cat > questions.jsonl <<'JSONL'
-        {"question": "Once upon a time, there was a little", "answer": "girl"}
-        {"question": "Lily and her", "answer": "mom"}
-        JSONL
-        cat > run.toml <<TOML
-        [local]
-        endpoint = "http://127.0.0.1:$port/v1"
-        dataset_path = "questions.jsonl"
-        [engine]
-        name = "llama.cpp"
-        [model]
-        name = "tiny"
-        [dataset]
-        name = "stories"
-        [prompt]
-        template = "{question}"
-        [settings]
-        temperature = 0.0
-        max_tokens = 20
-        cache_prompt = false
-        [determinism]
-        repeats = 2
-        TOML
+    run = ''
+      ${tinyModel}
+      cat > questions.jsonl <<'JSONL'
+      {"question": "Once upon a time, there was a little", "answer": "girl"}
+      {"question": "Lily and her", "answer": "mom"}
+      JSONL
+      cat > run.toml <<TOML
+      [local]
+      endpoint = "http://127.0.0.1:$port/v1"
+      dataset_path = "questions.jsonl"
+      [engine]
+      name = "llama.cpp"
+      [model]
+      name = "tiny"
+      [dataset]
+      name = "stories"
+      [prompt]
+      template = "{question}"
+      [settings]
+      temperature = 0.0
+      max_tokens = 20
+      cache_prompt = false
+      [determinism]
+      repeats = 2
+      TOML
 
-        llama-server -m ${model} --alias tiny --port "$port" -c 512 -np 1 > server.log 2>&1 &
-        for _ in $(seq 60); do
-          grep -q "listening on" server.log && break
-          sleep 1
-        done
-
-        hermeval pin run.toml
-        hermeval check run.toml | tee check.txt
-        grep -q "weights: the engine loaded the declared weights" check.txt
-        grep -q "environment: pinned by commit" check.txt
-        hermeval run run.toml --out results
-      '';
+      hermeval pin run.toml
+      hermeval check run.toml | tee check.txt
+      grep -q "weights: the engine loaded the declared weights" check.txt
+      grep -q "environment: pinned by commit" check.txt
+      hermeval run run.toml --out results
+    '';
   };
 
   workstation-bundle = {

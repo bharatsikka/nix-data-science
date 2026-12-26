@@ -207,6 +207,9 @@ let
     # around to allow that.
     // lib.optionalAttrs (hasPythonPackage "mlflow") { MLFLOW_DISABLE_TELEMETRY = "true"; }
     // lib.optionalAttrs (hasPythonPackage "prefect") { PREFECT_SERVER_ANALYTICS_ENABLED = "false"; }
+    # So do Gradio's apps and Hugging Face's libraries.
+    // lib.optionalAttrs (hasPythonPackage "gradio") { GRADIO_ANALYTICS_ENABLED = "False"; }
+    // lib.optionalAttrs (hasPythonPackage "transformers") { HF_HUB_DISABLE_TELEMETRY = "1"; }
     # PySpark contains all of Spark, so sparklyr uses that copy too.
     // lib.optionalAttrs (hasPythonPackage "pyspark") {
       SPARK_HOME =
@@ -224,7 +227,7 @@ let
     # The variables travel with the programs, so `nix run` and
     # `nix profile install` behave like the shell.
     postBuild = ''
-      for program in python python3 R Rscript jupyter jupyter-lab mlflow pandas_profiling prefect ray ydata_profiling emacs code codium positron; do
+      for program in python python3 R Rscript gradio jupyter jupyter-lab mlflow pandas_profiling prefect ray ydata_profiling emacs code codium positron; do
         [ -e "$out/bin/$program" ] || continue
         target="$(readlink -f "$out/bin/$program")"
         rm "$out/bin/$program"
