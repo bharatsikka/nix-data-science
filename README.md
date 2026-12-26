@@ -46,6 +46,7 @@ ways build the same thing.
 | [analysis-bundle](bundles/analysis-bundle) (default) | 3.13: pandas, Polars, PyArrow, Dask, xarray, pandera, DuckDB, BigQuery, SQLAlchemy, openpyxl, XlsxWriter, fastexcel, xlrd, SciPy, statsmodels, ydata-profiling (it sends nothing to its maker), Matplotlib, seaborn, Plotly, Bokeh, Altair, plotnine, great-tables, Shiny, ruff | 4.5: tidyverse, data.table, dbplyr, DBI, arrow, DuckDB, bigrquery, readxl, writexl, openxlsx2, janitor, skimr, broom, lme4, ggplot2, patchwork, ggrepel, ggridges, viridis, plotly, R Markdown, pdftools | JupyterLab with both languages, the `duckdb` and `pqrs` (Parquet) commands, csvkit and VisiData for Excel and CSV files, pandoc |
 | [coding-agents-bundle](bundles/coding-agents-bundle) | | | Coding agents for the terminal: Aider (not on Intel Macs), Claude Code, Codex, Crush, Gemini CLI, Goose, OpenCode, pi and Qwen Code |
 | [hermeval-bundle](bundles/hermeval-bundle) | | | [hermeval](https://github.com/bharatsikka/hermeval), for evaluating language models, with its browser UI; llama.cpp and Ollama |
+| [llm-bundle](bundles/llm-bundle) | 3.13: clients for OpenAI, Anthropic, Google and Ollama, LiteLLM, MCP, LangChain, LangGraph, LlamaIndex, Pydantic AI, Instructor, Outlines, Chroma, Faiss, PyTorch, Transformers, sentence-transformers, Datasets, tiktoken, and PEFT, TRL and Accelerate for fine-tuning, Gradio, Shiny, hermeval | 4.5: ellmer, ollamar, mall, ragnar, vitals, btw, chores, gander, mcptools, shinychat, querychat, dplyr | JupyterLab with both languages, llama.cpp and Ollama; [no models](#models-and-keys) |
 | [machine-learning-bundle](bundles/machine-learning-bundle) | 3.14: scikit-learn, XGBoost, LightGBM, SHAP, imbalanced-learn, Feature-engine and category-encoders for binning and encoding, Prophet, Optuna, Dask, Ray (not on Intel Macs; `ray start` reports nothing to its makers), joblib, multiprocess, xarray, Bokeh, pandas, Polars, PyArrow, hermeval | 4.5: tidymodels, xgboost, lightgbm, glmnet, ranger, shapviz, scorecard, smbinning, woeBinning, embed, forecast, fable, prophet, dplyr, arrow | JupyterLab with both languages |
 | [package-building-bundle](bundles/package-building-bundle) | 3.13: ruff, black, mypy, interrogate, pytest, nox, Sphinx, build, twine | 4.5: devtools, roxygen2, testthat, lintr, styler, covr, pkgdown, rcmdcheck | air, uv, pre-commit, codespell, git, gh, a C compiler, what `R CMD check` needs |
 | [pipeline-bundle](bundles/pipeline-bundle) | 3.13: Prefect 3.7, MLflow, Dask, Ray (2.49 on Intel Macs), scikit-learn, pandas, PyArrow | 4.5: targets, tarchetypes, crew, visNetwork, dplyr | JupyterLab with both languages; [where runs are kept](#where-pipelines-keep-their-data) |
@@ -111,6 +112,8 @@ do not need. Names are those of
 | `pyspark` | Python | becomes the Spark of sparklyr too; needs `java.environment` |
 | `mlflow` | Python | does not report its use; `MLFLOW_DISABLE_TELEMETRY=false` allows it |
 | `prefect` | Python | its server does not report its use; `PREFECT_SERVER_ANALYTICS_ENABLED=true` allows it |
+| `gradio` | Python | its apps do not report their use; `GRADIO_ANALYTICS_ENABLED=True` allows it |
+| `transformers` | Python | Hugging Face's libraries do not report their use; `HF_HUB_DISABLE_TELEMETRY=0` allows it |
 | `ray` | Python | does not report its use; `RAY_USAGE_STATS_ENABLED=1` allows it |
 | `emacs`, `vscode`, `vscodium`, `positron` | tools | start with the bundle's Python, R and tools |
 
@@ -133,9 +136,16 @@ An agent uses the Python and R it finds on `PATH`. So start it with both bundles
 nix shell github:bharatsikka/nix-data-science#analysis-bundle github:bharatsikka/nix-data-science#coding-agents-bundle -c opencode
 ```
 
-Log in as each agent asks, or set its API key in your own environment. Never put
-a key in a Nix file: everyone on the machine can read the Nix store. The bundle
+Log in as each agent asks, or [set its API key](#models-and-keys). The bundle
 does not change the agents' settings, also not those for reports to their makers.
+
+### Models and keys
+
+No bundle contains a model. `ollama pull` and Transformers download those you
+ask for, to `~/.ollama` and `~/.cache/huggingface`.
+
+API keys come from your own environment, such as `OPENAI_API_KEY`. Never put one
+in a Nix file: everyone on the machine can read the Nix store.
 
 ### Where pipelines keep their data
 
@@ -264,7 +274,7 @@ that build, and builds it on your machine if not. At the pin in this repository:
 | its maker, ready-made | Claude Code (Anthropic), Java (Azul), VS Code (Microsoft), Positron (Posit, on Macs); on Intel Macs also Arrow (Apache) and Ray 2.49 (Anyscale) |
 | your machine, on every system | R 4.4.3 and its packages, pandas 3.0.6, ggplot2 3.5.2, Crush, hermeval, interrogate, Feature-engine, MLflow, Prefect, ggmagnify, and the R packages the cache does not have, among them arrow, duckdb, DBI, dbplyr and sparklyr |
 | your machine, on Macs | more of the R packages: the cache has fewer for Macs |
-| your machine, on Intel Macs | Altair, great-tables, ydata-profiling, fastexcel, VisiData and Prophet; without Node.js Bokeh; and without their tests DuckDB for Python, the BigQuery client, Shiny, narwhals, pandera, plotnine, Plotly, cmdstanpy, Dask, Optuna, xarray, skops and py-key-value-aio |
+| your machine, on Intel Macs | Altair, great-tables, ydata-profiling, fastexcel, VisiData, Prophet, LlamaIndex and TRL; without Node.js Bokeh; and without their tests DuckDB for Python, the BigQuery client, Shiny, narwhals, pandera, plotnine, Plotly, cmdstanpy, Dask, Optuna, xarray, skops, py-key-value-aio, Transformers, tokenizers, Accelerate, Datasets, PEFT, sentence-transformers, Outlines, LiteLLM, Chroma, Gradio and spaCy |
 
 For each bundle, on a machine that has nothing yet:
 
@@ -274,6 +284,7 @@ For each bundle, on a machine that has nothing yet:
 | analysis-bundle | 1.7 GB | 38 R packages | 83 R packages; on Intel also the Python ones above |
 | coding-agents-bundle | 1.8 GB | Crush | Crush |
 | hermeval-bundle | 0.5 GB | hermeval | hermeval; on Intel also Shiny |
+| llm-bundle | 2.7 GB | 35 R packages, hermeval | 51 R packages, hermeval; on Intel also 25 Python packages, and 3.5 GB to download |
 | machine-learning-bundle | 2.3 GB | 62 R packages, hermeval, Feature-engine | 139 R packages, hermeval, Feature-engine; on Intel also the Python ones above |
 | package-building-bundle | 1.2 GB | 27 R packages, interrogate | 46 R packages, interrogate |
 | pipeline-bundle | 1.7 GB | 12 R packages, MLflow, Prefect | 20 R packages, MLflow, Prefect; on Intel also the Python ones above |
