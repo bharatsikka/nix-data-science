@@ -1048,3 +1048,49 @@ in
     '';
   };
 }
+// lib.optionalAttrs (isLinux && isx86_64) {
+  gpu-bundle = {
+    # Each library has its CUDA build, and all of them load in one Python. There
+    # is no GPU here, so what they compute, they compute on the processor.
+    frameworks = ''
+      python - <<'PY'
+      import torch
+      import torchaudio
+      import torchvision
+      from transformers import GPT2Config, GPT2LMHeadModel
+
+      assert torch.version.cuda == "12.9", torch.version.cuda
+      assert torch.backends.cuda.is_built()
+      boxes = torch.tensor([[0.0, 0.0, 9.0, 9.0], [0.0, 0.0, 8.0, 9.0]])
+      assert torchvision.ops.nms(boxes, torch.tensor([0.9, 0.8]), 0.5).tolist() == [0]
+      model = GPT2LMHeadModel(GPT2Config(n_embd=8, n_head=2, n_layer=1, vocab_size=16))
+      assert model(torch.tensor([[1, 2, 3]])).logits.shape == (1, 3, 16)
+
+      import keras
+      import tensorflow as tf
+
+      assert tf.test.is_built_with_cuda()
+      assert keras.backend.backend() == "tensorflow"
+      assert keras.ops.sum(keras.ops.ones((3, 4))) == 12
+
+      import jax
+      import jax_cuda12_plugin
+
+      assert jax.grad(lambda x: x**3)(2.0) == 12
+
+      import cupy
+      import xgboost
+
+      assert cupy.cuda.runtime.runtimeGetVersion() // 1000 == 12
+      try:
+          cupy.arange(3)
+      except cupy.cuda.runtime.CUDARuntimeError as error:
+          print(error)
+      else:
+          raise SystemExit("CuPy found a GPU")
+      assert xgboost.build_info()["USE_CUDA"]
+      PY
+    '';
+    tools = "nvtop --version";
+  };
+}

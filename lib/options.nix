@@ -1,5 +1,5 @@
 # What a bundle may say, and of which type. A misspelt name stops the build.
-{ lib, ... }:
+{ config, lib, ... }:
 let
   inherit (lib) mkOption types;
 
@@ -53,12 +53,17 @@ in
       description = "The bundle's name.";
     };
 
+    systems = mkOption {
+      type = types.listOf types.str;
+      default = if config.cuda == null then lib.platforms.unix else lib.platforms.linux;
+      description = "The systems it is for. NVIDIA has CUDA for Linux only.";
+    };
+
     python = language "Python" (import ../environments/python-environments.nix);
     r = language "R" (import ../environments/r-environments.nix);
 
     java = onlyEnvironment "Java" (import ../environments/java-environments.nix);
 
-    # Makes the bundle one for Linux only.
     cuda = onlyEnvironment "CUDA" (import ../environments/cuda-environments.nix);
 
     system = {

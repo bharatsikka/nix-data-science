@@ -22,7 +22,7 @@ let
         "positron"
         "vscode"
 
-        # NVIDIA's CUDA toolkit, in its parts
+        # NVIDIA's CUDA toolkit and libraries, in their parts
         "cuda-merged"
         "cuda_cccl"
         "cuda_compat"
@@ -39,13 +39,18 @@ let
         "cuda_nvtx"
         "cuda_profiler_api"
         "cuda_sanitizer_api"
+        "cudnn"
         "libcublas"
         "libcufft"
+        "libcufile"
         "libcurand"
         "libcusolver"
         "libcusparse"
+        "libcusparse_lt"
+        "libcutensor"
         "libnpp"
         "libnvjitlink"
+        "libnvshmem"
       ];
   };
   inherit (pkgs) lib;

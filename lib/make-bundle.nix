@@ -1,10 +1,9 @@
 # From a bundle's lists to one package. The package also has `.shell`, for
 # `nix develop`, and `.pythonPackages` and `.rPackages`, the sets its
 # packages come from.
-{ pkgs }:
-bundle:
+given: bundle:
 let
-  inherit (pkgs) lib;
+  inherit (given.pkgs) lib;
   inherit (pkgs.stdenv.hostPlatform) isDarwin isLinux isx86_64;
 
   inherit
@@ -25,6 +24,12 @@ let
   hasR = config.r != null;
   hasJava = config.java != null;
   hasCuda = config.cuda != null;
+
+  # With CUDA, everything that can use it is built for it, with the
+  # environment's version.
+  cudaEnvironment = (import ../environments/cuda-environments.nix).${config.cuda.environment};
+  pkgs = if hasCuda then given.pkgs.pkgsCuda.${cudaEnvironment.package}.pkgs else given.pkgs;
+
   packagesOf =
     language: language.packages ++ lib.optionals (!(isDarwin && isx86_64)) language.notOnIntelMacs;
   hasPythonPackage = name: hasPython && builtins.elem name (packagesOf config.python);
@@ -115,16 +120,15 @@ let
   # compiler that this nvcc supports, which is older than nixpkgs' own.
   cuda =
     let
-      environment = (import ../environments/cuda-environments.nix).${config.cuda.environment};
-      packages = pkgs.${environment.package};
+      inherit (pkgs) cudaPackages;
     in
-    if packages.cudaMajorMinorVersion == environment.version then
+    if cudaPackages.cudaMajorMinorVersion == cudaEnvironment.version then
       {
-        toolkit = packages.cudatoolkit;
-        compiler = packages.backendStdenv.cc;
+        toolkit = cudaPackages.cudatoolkit;
+        compiler = cudaPackages.backendStdenv.cc;
       }
     else
-      throw "environments/: ${environment.package} is ${packages.cudaMajorMinorVersion}, not ${environment.version}";
+      throw "environments/: ${cudaEnvironment.package} is ${cudaPackages.cudaMajorMinorVersion}, not ${cudaEnvironment.version}";
 
   # CUDA programs need the machine's own NVIDIA driver, and programs from Nix do
   # not look for it where other Linux distributions have it. Only the driver's
@@ -202,7 +206,11 @@ let
     ++ lib.optionals isDarwin config.system.darwin
     ++ lib.optionals (!(isDarwin && isx86_64)) config.system.notOnIntelMacs;
   chosen = lib.partition (name: editors ? ${name}) toolNames;
-  tools = map (find "program" pkgs) chosen.wrong;
+  tools = map (
+    name:
+    lib.attrByPath (lib.splitString "." name) (throw "bundle ${config.name}: no program named ${name}")
+      pkgs
+  ) chosen.wrong;
 
   # Kernels are part of the bundle. Nothing is registered in the user's home
   # directory, where a kernel outlives the environment it points to.
@@ -319,7 +327,7 @@ let
       };
     };
 
-    meta.platforms = if hasCuda then lib.platforms.linux else lib.platforms.unix;
+    meta.platforms = config.systems;
   };
 in
 package
