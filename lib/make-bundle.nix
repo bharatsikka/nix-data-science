@@ -24,6 +24,7 @@ let
   hasPython = config.python != null;
   hasR = config.r != null;
   hasJava = config.java != null;
+  hasCuda = config.cuda != null;
   packagesOf =
     language: language.packages ++ lib.optionals (!(isDarwin && isx86_64)) language.notOnIntelMacs;
   hasPythonPackage = name: hasPython && builtins.elem name (packagesOf config.python);
@@ -110,10 +111,53 @@ let
       };
     };
 
+  # CUDA: nixpkgs' merged folder of the compiler and the libraries, with the C++
+  # compiler that this nvcc supports, which is older than nixpkgs' own.
+  cuda =
+    let
+      environment = (import ../environments/cuda-environments.nix).${config.cuda.environment};
+      packages = pkgs.${environment.package};
+    in
+    if packages.cudaMajorMinorVersion == environment.version then
+      {
+        toolkit = packages.cudatoolkit;
+        compiler = packages.backendStdenv.cc;
+      }
+    else
+      throw "environments/: ${environment.package} is ${packages.cudaMajorMinorVersion}, not ${environment.version}";
+
+  # CUDA programs need the machine's own NVIDIA driver, and programs from Nix do
+  # not look for it where other Linux distributions have it. Only the driver's
+  # libraries are linked: with the whole folder on the path, Nix's programs would
+  # load the machine's C library and fail.
+  findDriver = ''
+    if [ -d /run/opengl-driver/lib ]; then # NixOS
+      driver=/run/opengl-driver/lib
+    elif [ -d /usr/lib/wsl/lib ]; then # Windows
+      driver=/usr/lib/wsl/lib
+    else
+      driver="''${XDG_CACHE_HOME:-$HOME/.cache}/nix-data-science/nvidia-driver"
+      mkdir -p "$driver"
+      # An update of the driver leaves links to files that have gone.
+      rm -f "$driver"/*.so*
+      for folder in /usr/lib/${pkgs.stdenv.hostPlatform.parsed.cpu.name}-linux-gnu /usr/lib64 /usr/lib; do
+        [ -e "$folder/libcuda.so.1" ] || continue
+        ln -sf "$folder"/libcuda*.so* "$folder"/libnvidia*.so* "$driver/"
+        break
+      done
+    fi
+    export LD_LIBRARY_PATH="$driver''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    unset driver folder
+  '';
+
   languages =
     lib.optional hasPython python
     ++ lib.optional hasR r
-    ++ lib.optional hasJava (pkgs.callPackage ../pkgs/java-bin.nix { inherit jdk; });
+    ++ lib.optional hasJava (pkgs.callPackage ../pkgs/java-bin.nix { inherit jdk; })
+    ++ lib.optionals hasCuda [
+      cuda.toolkit
+      cuda.compiler
+    ];
 
   # Editors are set up for the bundle's languages. Every other tool is
   # nixpkgs' own.
@@ -198,6 +242,13 @@ let
     }
     // lib.optionalAttrs (hasPythonPackage "jupyterlab") { JUPYTER_PATH = "${kernels}"; }
     // lib.optionalAttrs hasJava { JAVA_HOME = "${jdk.home}"; }
+    # nvcc looks for headers and libraries next to itself, where nixpkgs has
+    # only its own. The other two are for CMake and for Python packages.
+    // lib.optionalAttrs hasCuda {
+      CUDA_HOME = "${cuda.toolkit}";
+      CUDAToolkit_ROOT = "${cuda.toolkit}";
+      NVCC_PREPEND_FLAGS = "-I${cuda.toolkit}/include -L${cuda.toolkit}/lib";
+    }
     # Otherwise each report sends its size, the system and the versions to
     # ydata's server. Set it to an empty value to send them.
     // lib.optionalAttrs (hasPythonPackage "ydata-profiling") { YDATA_PROFILING_NO_ANALYTICS = "1"; }
@@ -227,7 +278,7 @@ let
     # The variables travel with the programs, so `nix run` and
     # `nix profile install` behave like the shell.
     postBuild = ''
-      for program in python python3 R Rscript gradio jupyter jupyter-lab mlflow pandas_profiling prefect ray ydata_profiling emacs code codium positron; do
+      for program in python python3 R Rscript cmake gradio jupyter jupyter-lab mlflow nvcc pandas_profiling prefect ray ydata_profiling emacs code codium positron; do
         [ -e "$out/bin/$program" ] || continue
         target="$(readlink -f "$out/bin/$program")"
         rm "$out/bin/$program"
@@ -258,15 +309,17 @@ let
       shell = pkgs.mkShellNoCC {
         name = "${config.name}-shell";
         packages = [ package ];
-        shellHook = lib.concatStrings (
-          lib.mapAttrsToList (name: value: ''
-            export ${name}="''${${name}:-${value}}"
-          '') variables
-        );
+        shellHook =
+          lib.concatStrings (
+            lib.mapAttrsToList (name: value: ''
+              export ${name}="''${${name}:-${value}}"
+            '') variables
+          )
+          + lib.optionalString hasCuda findDriver;
       };
     };
 
-    meta.platforms = lib.platforms.unix;
+    meta.platforms = if hasCuda then lib.platforms.linux else lib.platforms.unix;
   };
 in
 package

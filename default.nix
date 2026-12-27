@@ -21,15 +21,42 @@ let
         "crush"
         "positron"
         "vscode"
+
+        # NVIDIA's CUDA toolkit, in its parts
+        "cuda-merged"
+        "cuda_cccl"
+        "cuda_compat"
+        "cuda_cudart"
+        "cuda_cuobjdump"
+        "cuda_cupti"
+        "cuda_cuxxfilt"
+        "cuda_gdb"
+        "cuda_nvcc"
+        "cuda_nvdisasm"
+        "cuda_nvml_dev"
+        "cuda_nvprune"
+        "cuda_nvrtc"
+        "cuda_nvtx"
+        "cuda_profiler_api"
+        "cuda_sanitizer_api"
+        "libcublas"
+        "libcufft"
+        "libcurand"
+        "libcusolver"
+        "libcusparse"
+        "libnpp"
+        "libnvjitlink"
       ];
   };
   inherit (pkgs) lib;
 
   mkBundle = import ./lib/make-bundle.nix { inherit pkgs; };
 
-  # Every folder in bundles/ is a bundle.
-  bundles = lib.mapAttrs (name: _: mkBundle (import (./bundles + "/${name}"))) (
-    lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./bundles)
+  # Every folder in bundles/ is a bundle, on the systems it is for.
+  bundles = lib.filterAttrs (_: lib.meta.availableOn pkgs.stdenv.hostPlatform) (
+    lib.mapAttrs (name: _: mkBundle (import (./bundles + "/${name}"))) (
+      lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./bundles)
+    )
   );
 in
 bundles
