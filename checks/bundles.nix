@@ -57,8 +57,14 @@ let
     ''
       port=$((20000 + RANDOM % 20000))
       llama-server -m ${model} --alias tiny --port "$port" -c 512 -np 1 > server.log 2>&1 &
-      for _ in $(seq 60); do
-        grep -q "listening on" server.log && break
+      # It answers with an error until the model is loaded, which takes over a
+      # minute on a busy machine.
+      seconds=0
+      until ${lib.getExe pkgs.curl} -sf "http://127.0.0.1:$port/health" > /dev/null; do
+        if [ $((seconds += 1)) -gt 300 ]; then
+          cat server.log
+          exit 1
+        fi
         sleep 1
       done
     '';
