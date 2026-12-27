@@ -5,7 +5,7 @@
   # the two lines below repeat them, and the check `pin` fails if they differ.
   # To update them, see "Update the nixpkgs pin" in README.md.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/e49322d1ec25b45f7c587c5fd69ac826d1a57dbc";
-  inputs.hermeval.url = "github:bharatsikka/hermeval/v0.7.1";
+  inputs.hermeval.url = "github:bharatsikka/hermeval/v0.8.1";
 
   outputs =
     { nixpkgs, ... }:
