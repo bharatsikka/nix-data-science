@@ -11,7 +11,8 @@ import pathlib
 import subprocess
 import sys
 
-# Large, and only unpacked from their makers' downloads.
+# Large, and only unpacked from their makers' downloads. GitHub keeps 10 GB for
+# all systems together, and deletes the rest.
 READY_MADE = ("cuda-merged-", "cuda1", "positron-", "vscode-1", "zulu-")
 
 NIX = ["nix", "--extra-experimental-features", "nix-command flakes"]
@@ -48,10 +49,15 @@ def path_info(paths):
     return {path: entry for path, entry in info.items() if entry}
 
 
+def is_ready_made(path):
+    """NVIDIA's downloads are also unpacked to `libcublas-<version>-source`."""
+    name = pathlib.Path(path).name[33:]
+    return name.startswith(READY_MADE) or name.endswith("-source")
+
+
 def is_built(path, entry):
     """Built by this run: not downloaded, and not installed along with Nix."""
-    name = pathlib.Path(path).name[33:]
-    return entry["ultimate"] and not name.startswith(READY_MADE)
+    return entry["ultimate"] and not is_ready_made(path)
 
 
 def main():
@@ -101,7 +107,9 @@ def main():
         for file in left_out:
             file.unlink()
 
-    wanted = {narinfo(folder, path).name for path in outputs}
+    wanted = {
+        narinfo(folder, path).name for path in outputs if not is_ready_made(path)
+    }
     used = set()
     kept = 0
     for file in folder.glob("*.narinfo"):
