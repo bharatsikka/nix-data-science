@@ -6,16 +6,16 @@
         "nixpkgs-current": "nixpkgs-current"
       },
       "locked": {
-        "lastModified": 1797627561,
-        "narHash": "sha256-8yzMdKKI7/wxJW7phkkzRiz4DJ/Qsc+NKtel0MClmSU=",
+        "lastModified": 1798377161,
+        "narHash": "sha256-o8UctP1Ip56z2ZdYDoER73wSaWLnratW4sUnOUdsieA=",
         "owner": "bharatsikka",
         "repo": "hermeval",
-        "rev": "58c1d856bf2800112d45fb2575aab76b3f400648",
+        "rev": "92fbc55c9f9c88bd8cd9cbfa5e00329c89e8f155",
         "type": "github"
       },
       "original": {
         "owner": "bharatsikka",
-        "ref": "v0.7.1",
+        "ref": "v0.8.1",
         "repo": "hermeval",
         "type": "github"
       }
