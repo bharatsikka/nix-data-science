@@ -25,7 +25,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { system: x86_64-linux, runner: ubuntu-latest }
+          # The public cache has no CUDA builds. The NixOS CUDA cache has them,
+          # for x86 Linux only.
+          - system: x86_64-linux
+            runner: ubuntu-latest
+            nix_config: |
+              extra-substituters = https://cache.nixos-cuda.org
+              extra-trusted-public-keys = cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M=
           - { system: aarch64-linux, runner: ubuntu-24.04-arm }
           - { system: aarch64-darwin, runner: macos-latest }
           # Nix 2.36 and later have no installer for Intel Macs.
@@ -44,6 +50,7 @@ jobs:
           # Empty for the action's own choice of Nix.
           install_url: ${{ matrix.install_url }}
           install_sha256: ${{ matrix.install_sha256 }}
+          extra_nix_config: ${{ matrix.nix_config }}
       # The public cache has no R 4.4 and no pandas 3, for example. They are
       # compiled here once, and then kept in GitHub's cache.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
