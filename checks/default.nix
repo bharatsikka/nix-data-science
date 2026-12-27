@@ -116,6 +116,19 @@ let
     )
   ) (import ../environments/java-environments.nix);
 
+  cudaEnvironments = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
+    lib.mapAttrs' (
+      environment:
+      { version, ... }:
+      lib.nameValuePair "environment-${environment}" (
+        run "environment-${environment}" (mkBundle {
+          name = environment;
+          cuda = { inherit environment; };
+        }) ''nvcc --version | grep -F "release ${version},"''
+      )
+    ) (import ../environments/cuda-environments.nix)
+  );
+
   # A mistake in a bundle has to stop the build.
   refused = bundle: !(builtins.tryEval (mkBundle bundle).drvPath).success;
   mistakes = {
@@ -159,6 +172,7 @@ bundleChecks
 // pythonEnvironments
 // rEnvironments
 // javaEnvironments
+// cudaEnvironments
 // {
   mistakes =
     if accepted == [ ] then

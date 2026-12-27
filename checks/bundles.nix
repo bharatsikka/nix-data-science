@@ -2,7 +2,7 @@
 # bundle on PATH.
 { lib, pkgs }:
 let
-  inherit (pkgs.stdenv.hostPlatform) isDarwin isx86_64;
+  inherit (pkgs.stdenv.hostPlatform) isDarwin isLinux isx86_64;
   isIntelMac = isDarwin && isx86_64;
 
   # The build sandbox has no network, so Spark must not look up the machine's
@@ -988,5 +988,57 @@ in
       "$r" --slave -e 'library(dplyr)'
     '';
 
+  };
+}
+// lib.optionalAttrs isLinux {
+  cuda-bundle = {
+    # Compiles a program with nvcc and with CMake. There is no GPU here, so the
+    # program has to start, find its libraries, and say that it has no driver.
+    nvcc = ''
+      mkdir project
+      cd project
+      cat > saxpy.cu <<'CUDA'
+      #include <cublas_v2.h>
+      #include <cstdio>
+      #include <thrust/device_vector.h>
+
+      __global__ void saxpy(int n, float a, const float *x, float *y) {
+        int i = blockIdx.x * blockDim.x + threadIdx.x;
+        if (i < n) y[i] = a * x[i] + y[i];
+      }
+
+      int main() {
+        int devices = 0, version = 0;
+        cudaError_t error = cudaGetDeviceCount(&devices);
+        cublasGetVersion(nullptr, &version);
+        std::printf("%d GPUs: %s\n", devices, cudaGetErrorString(error));
+        if (error != cudaSuccess || devices == 0) return 3;
+
+        thrust::device_vector<float> x(1000, 2.0f), y(1000, 1.0f);
+        saxpy<<<4, 256>>>(1000, 3.0f, x.data().get(), y.data().get());
+        cudaDeviceSynchronize();
+        return y[999] == 7.0f ? 0 : 1;
+      }
+      CUDA
+      cat > CMakeLists.txt <<'CMAKE'
+      cmake_minimum_required(VERSION 3.25)
+      project(saxpy LANGUAGES CXX CUDA)
+      find_package(CUDAToolkit REQUIRED)
+      add_executable(saxpy saxpy.cu)
+      target_link_libraries(saxpy PRIVATE CUDA::cublas)
+      CMAKE
+
+      nvcc saxpy.cu -o saxpy -lcublas
+      cmake -G Ninja -B build
+      cmake --build build
+
+      for program in ./saxpy build/saxpy; do
+        status=0
+        "$program" > output.txt || status=$?
+        cat output.txt
+        test "$status" = 3
+        grep "driver" output.txt
+      done
+    '';
   };
 }

@@ -29,6 +29,22 @@ let
       default = null;
       description = "${title}. Leave it out for a bundle without ${title}.";
     };
+
+  # One without lists of packages.
+  onlyEnvironment =
+    title: environments:
+    mkOption {
+      type = types.nullOr (
+        types.submodule {
+          options.environment = mkOption {
+            type = types.enum (builtins.attrNames environments);
+            description = "A name from environments/.";
+          };
+        }
+      );
+      default = null;
+      description = "${title}. Leave it out for a bundle without ${title}.";
+    };
 in
 {
   options = {
@@ -40,18 +56,10 @@ in
     python = language "Python" (import ../environments/python-environments.nix);
     r = language "R" (import ../environments/r-environments.nix);
 
-    java = mkOption {
-      type = types.nullOr (
-        types.submodule {
-          options.environment = mkOption {
-            type = types.enum (builtins.attrNames (import ../environments/java-environments.nix));
-            description = "A name from environments/.";
-          };
-        }
-      );
-      default = null;
-      description = "Java. Leave it out for a bundle without Java.";
-    };
+    java = onlyEnvironment "Java" (import ../environments/java-environments.nix);
+
+    # Makes the bundle one for Linux only.
+    cuda = onlyEnvironment "CUDA" (import ../environments/cuda-environments.nix);
 
     system = {
       tools = names "Programs, by their names in nixpkgs.";

@@ -10,6 +10,7 @@ Python, the R and the versions of single packages are yours to choose.
 | which Pythons there are | [environments/python-environments.nix](environments/python-environments.nix) |
 | which Rs there are | [environments/r-environments.nix](environments/r-environments.nix) |
 | which Javas there are, and their versions | [environments/java-environments.nix](environments/java-environments.nix) |
+| the CUDA version | [environments/cuda-environments.nix](environments/cuda-environments.nix) |
 | the version or the build of a Python package | [overlays/python-overlays.nix](overlays/python-overlays.nix) |
 | the version or the build of an R package | [overlays/r-overlays.nix](overlays/r-overlays.nix) |
 | a Python package nixpkgs does not have | a file in [pkgs/python-packages/by-name/](pkgs/python-packages/by-name) |
@@ -45,6 +46,7 @@ ways build the same thing.
 |---|---|---|---|
 | [analysis-bundle](bundles/analysis-bundle) (default) | 3.13: pandas, Polars, PyArrow, Dask, xarray, pandera, DuckDB, BigQuery, SQLAlchemy, openpyxl, XlsxWriter, fastexcel, xlrd, SciPy, statsmodels, ydata-profiling (it sends nothing to its maker), Matplotlib, seaborn, Plotly, Bokeh, Altair, plotnine, great-tables, Shiny, ruff | 4.5: tidyverse, data.table, dbplyr, DBI, arrow, DuckDB, bigrquery, readxl, writexl, openxlsx2, janitor, skimr, broom, lme4, ggplot2, patchwork, ggrepel, ggridges, viridis, plotly, R Markdown, pdftools | JupyterLab with both languages, the `duckdb` and `pqrs` (Parquet) commands, csvkit and VisiData for Excel and CSV files, pandoc |
 | [coding-agents-bundle](bundles/coding-agents-bundle) | | | Coding agents for the terminal: Aider (not on Intel Macs), Claude Code, Codex, Crush, Gemini CLI, Goose, OpenCode, pi and Qwen Code |
+| [cuda-bundle](bundles/cuda-bundle), Linux only | | | `nvcc` and NVIDIA's CUDA 12.9 libraries, with a C++ compiler that fits, CMake and Ninja, to [build your own CUDA programs](#nvidia-gpus) |
 | [hermeval-bundle](bundles/hermeval-bundle) | | | [hermeval](https://github.com/bharatsikka/hermeval), for evaluating language models, with its browser UI; llama.cpp and Ollama |
 | [llm-bundle](bundles/llm-bundle) | 3.13: clients for OpenAI, Anthropic, Google and Ollama, LiteLLM, MCP, LangChain, LangGraph, LlamaIndex, Pydantic AI, Instructor, Outlines, Chroma, Faiss, PyTorch, Transformers, sentence-transformers, Datasets, tiktoken, and PEFT, TRL and Accelerate for fine-tuning, Gradio, Shiny, hermeval | 4.5: ellmer, ollamar, mall, ragnar, vitals, btw, chores, gander, mcptools, shinychat, querychat, dplyr | JupyterLab with both languages, llama.cpp and Ollama; [no models](#models-and-keys) |
 | [machine-learning-bundle](bundles/machine-learning-bundle) | 3.14: scikit-learn, XGBoost, LightGBM, SHAP, imbalanced-learn, Feature-engine and category-encoders for binning and encoding, Prophet, Optuna, Dask, Ray (not on Intel Macs; `ray start` reports nothing to its makers), joblib, multiprocess, xarray, Bokeh, pandas, Polars, PyArrow, hermeval | 4.5: tidymodels, xgboost, lightgbm, glmnet, ranger, shapviz, scorecard, smbinning, woeBinning, embed, forecast, fable, prophet, dplyr, arrow | JupyterLab with both languages |
@@ -63,7 +65,7 @@ Four small ones each show one thing:
 | [older-r-bundle](bundles/older-r-bundle) | an older interpreter: R 4.4 |
 
 They are for `x86_64-linux`, `aarch64-linux`, `aarch64-darwin` and
-`x86_64-darwin` (Intel Macs).
+`x86_64-darwin` (Intel Macs). Bundles with CUDA are for the two Linux systems.
 
 On an Intel Mac, install Nix 2.35.6: from 2.36 there is no installer for them.
 
@@ -101,8 +103,9 @@ bundles/my-bundle/
 }
 ```
 
-A bundle can also have Java: `java.environment = "java21";`. Leave out what you
-do not need. Names are those of
+A bundle can also have Java: `java.environment = "java21";`, and CUDA:
+`cuda.environment = "cuda12";`, which makes it one for Linux only. Leave out what
+you do not need. Names are those of
 [nixpkgs](https://search.nixos.org/packages). Some do more than add a package:
 
 | Name | In | What happens |
@@ -146,6 +149,27 @@ ask for, to `~/.ollama` and `~/.cache/huggingface`.
 
 API keys come from your own environment, such as `OPENAI_API_KEY`. Never put one
 in a Nix file: everyone on the machine can read the Nix store.
+
+### NVIDIA GPUs
+
+`cuda-bundle` compiles CUDA programs on any Linux machine. To run them, it needs
+an NVIDIA GPU and its driver, which stays the machine's own:
+
+```sh
+nix develop github:bharatsikka/nix-data-science#cuda-bundle
+```
+
+```sh
+nvcc program.cu -o program && ./program
+```
+
+`nix develop` and `nix-shell` find the driver on NixOS, Debian, Ubuntu, Fedora,
+Arch and Windows (WSL); `nix shell` does not. This has not been tried on a GPU
+yet: CI has none, so it compiles a program and only starts it.
+
+NVIDIA's libraries come from NVIDIA, under
+[its terms](https://docs.nvidia.com/cuda/eula/index.html). The NixOS CUDA cache
+has them too, for x86 Linux.
 
 ### Where pipelines keep their data
 
@@ -210,6 +234,7 @@ it was, so pandas 2 and pandas 3 sit in one store without meeting.
 | `r45` | R 4.5 | |
 | `r45-ggplot2-3` | R 4.5 | ggplot2 4.0 → 3.5 |
 | `java17`, `java21`, `java25` | Java 17, 21 and 25 | |
+| `cuda12` | CUDA 12.9, with GCC 14 | |
 
 To get the hash of another version:
 
@@ -271,7 +296,7 @@ that build, and builds it on your machine if not. At the pin in this repository:
 | From | What |
 |---|---|
 | the public cache, on all four systems | Python 3.12, 3.13 and 3.14, R 4.5.3, Emacs, and most Python packages and tools, such as NumPy, pandas 2.3, Polars, PySpark, JupyterLab and ruff |
-| its maker, ready-made | Claude Code (Anthropic), Java (Azul), VS Code (Microsoft), Positron (Posit, on Macs); on Intel Macs also Arrow (Apache) and Ray 2.49 (Anyscale) |
+| its maker, ready-made | Claude Code (Anthropic), CUDA (NVIDIA), Java (Azul), VS Code (Microsoft), Positron (Posit, on Macs); on Intel Macs also Arrow (Apache) and Ray 2.49 (Anyscale) |
 | your machine, on every system | R 4.4.3 and its packages, pandas 3.0.6, ggplot2 3.5.2, Crush, hermeval, interrogate, Feature-engine, MLflow, Prefect, ggmagnify, and the R packages the cache does not have, among them arrow, duckdb, DBI, dbplyr and sparklyr |
 | your machine, on Macs | more of the R packages: the cache has fewer for Macs |
 | your machine, on Intel Macs | Altair, great-tables, ydata-profiling, fastexcel, VisiData, Prophet, LlamaIndex and TRL; without Node.js Bokeh; and without their tests DuckDB for Python, the BigQuery client, Shiny, narwhals, pandera, plotnine, Plotly, cmdstanpy, Dask, Optuna, xarray, skops, py-key-value-aio, Transformers, tokenizers, Accelerate, Datasets, PEFT, sentence-transformers, Outlines, LiteLLM, Chroma, Gradio and spaCy |
@@ -283,6 +308,7 @@ For each bundle, on a machine that has nothing yet:
 | minimal-bundle | 0.3 GB | nothing to compile | nothing to compile |
 | analysis-bundle | 1.7 GB | 38 R packages | 83 R packages; on Intel also the Python ones above |
 | coding-agents-bundle | 1.8 GB | Crush | Crush |
+| cuda-bundle | 3.3 GB | nothing to compile | |
 | hermeval-bundle | 0.5 GB | hermeval | hermeval; on Intel also Shiny |
 | llm-bundle | 2.7 GB | 35 R packages, hermeval | 51 R packages, hermeval; on Intel also 25 Python packages, and 3.5 GB to download |
 | machine-learning-bundle | 2.3 GB | 62 R packages, hermeval, Feature-engine | 139 R packages, hermeval, Feature-engine; on Intel also the Python ones above |
@@ -370,9 +396,9 @@ unnoticed.
   flake without needing flakes. The same source is also a
   [Python package](pkgs/python-packages/by-name/hermeval.nix) for any bundle's
   Python. `nix flake update hermeval` moves both.
-- **Unfree software is allowed by name.** There are four exceptions: Claude Code,
-  Crush, Positron and VS Code. Crush is built from its source, and the others are
-  downloaded from their makers. Each has its maker's terms.
+- **Unfree software is allowed by name.** There are five exceptions: Claude Code,
+  Crush, NVIDIA's CUDA toolkit, Positron and VS Code. Crush is built from its
+  source, and the others are downloaded from their makers. Each has its maker's terms.
 
 [How it works, and why](docs/design.md) explains the problems behind these,
 such as why Positron cannot see an R that Nix installed.
@@ -382,7 +408,7 @@ such as why Positron cannot see an R that Nix installed.
 | Path | Contents |
 |---|---|
 | `bundles/` | a folder of package lists for each bundle |
-| `environments/` | the Pythons, the Rs and the Javas, one file each |
+| `environments/` | the Pythons, the Rs, the Javas and the CUDAs, one file each |
 | `overlays/` | changes to Python packages, to R packages, and (`default.nix`) to programs |
 | `pkgs/` | packages nixpkgs does not have: Python and R ones in `by-name/`, a file each, and programs |
 | `lib/` | what a bundle may say, and the function that builds it |

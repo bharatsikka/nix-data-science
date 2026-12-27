@@ -98,6 +98,20 @@ therefore has the version and the hashes of the downloads itself, and
 `make-bundle.nix` passes them to nixpkgs' own recipe for Azul's builds. Java can
 then move without nixpkgs, and is the same on every system.
 
+### CUDA and the machine's driver
+
+A CUDA program needs `libcuda` from the NVIDIA driver, and the driver has to be
+the one of the machine's kernel, so it cannot come from Nix. nixpkgs looks for it
+where NixOS has it. Elsewhere it is in a folder with all of the machine's
+libraries, and with that folder on `LD_LIBRARY_PATH`, Nix's programs would load
+another C library than their own and fail. So the bundle's shell makes a folder
+in `~/.cache/nix-data-science` with links to the driver's libraries alone, each
+time it starts.
+
+nixpkgs also keeps each part of the toolkit in a folder of its own, and `nvcc`
+sees only its own headers. The bundle uses nixpkgs' merged folder, and tells
+`nvcc` and CMake where it is.
+
 ### Overriding Python packages
 
 `python3Packages.overrideScope` looks right but has no effect on
@@ -127,6 +141,8 @@ for every R environment, and `analysis-bundle` has a test that reads a PDF.
 
 ## Limits
 
+- Nothing has been tested on a GPU: CI has none. The CUDA test compiles a program,
+  and checks that it starts and says that there is no driver.
 - Spark's test runs on one machine in local mode. nixpkgs' Spark has no Hive
   support, so sparklyr needs
   `config = list(sparklyr.connect.enablehivesupport = FALSE)`.

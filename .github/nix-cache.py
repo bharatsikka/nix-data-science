@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 # Large, and only unpacked from their makers' downloads.
-READY_MADE = ("positron-", "vscode-1", "zulu-")
+READY_MADE = ("cuda-merged-", "cuda1", "positron-", "vscode-1", "zulu-")
 
 NIX = ["nix", "--extra-experimental-features", "nix-command flakes"]
 
