@@ -907,12 +907,14 @@ in
 
   hermeval-bundle = {
     # A real evaluation: llama.cpp serves a very small model (MIT licence), and
-    # hermeval finds that the weights it loaded are the ones in the spec.
+    # hermeval finds that the weights it loaded are the ones in the spec. The
+    # model only continues stories, so the prompts are plain text, not a chat, and
+    # the first word it adds is the answer. It is sure of these two.
     run = ''
       ${tinyModel}
       cat > questions.jsonl <<'JSONL'
       {"question": "Once upon a time, there was a little", "answer": "girl"}
-      {"question": "Lily and her", "answer": "mom"}
+      {"question": "Once upon a", "answer": "time"}
       JSONL
       cat > run.toml <<TOML
       [local]
@@ -926,10 +928,14 @@ in
       name = "stories"
       [prompt]
       template = "{question}"
+      render = "plain"
       [settings]
       temperature = 0.0
       max_tokens = 20
       cache_prompt = false
+      [scoring]
+      method = "regex"
+      pattern = '^\s*(\w+)'
       [determinism]
       repeats = 2
       TOML
@@ -938,7 +944,8 @@ in
       hermeval check run.toml | tee check.txt
       grep -q "weights: the engine loaded the declared weights" check.txt
       grep -q "environment: pinned by commit" check.txt
-      hermeval run run.toml --out results
+      hermeval run run.toml --out results 2>&1 | tee run.txt
+      grep -q "score 100.0%" run.txt
     '';
   };
 
