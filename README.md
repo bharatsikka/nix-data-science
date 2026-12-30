@@ -50,6 +50,7 @@ ways build the same thing.
 | [gpu-bundle](bundles/gpu-bundle), x86 Linux only | 3.13, built for CUDA 12.9: PyTorch, torchvision, torchaudio, Transformers, TensorFlow, Keras, JAX, CuPy, XGBoost; pandas | | JupyterLab, `nvtop`, and `nvcc` and the libraries as in `cuda-bundle`; [use the CUDA cache](#nvidia-gpus) |
 | [hermeval-bundle](bundles/hermeval-bundle) | | | [hermeval](https://github.com/bharatsikka/hermeval), for evaluating language models, with its browser UI; llama.cpp and Ollama |
 | [llm-bundle](bundles/llm-bundle) | 3.13: clients for OpenAI, Anthropic, Google and Ollama, LiteLLM, MCP, LangChain, LangGraph, LlamaIndex, Pydantic AI, Instructor, Outlines, Chroma, Faiss, PyTorch, Transformers, sentence-transformers, Datasets, tiktoken, and PEFT, TRL and Accelerate for fine-tuning, Gradio, Shiny, hermeval | 4.5: ellmer, ollamar, mall, ragnar, vitals, btw, chores, gander, mcptools, shinychat, querychat, dplyr | JupyterLab with both languages, llama.cpp and Ollama; [no models](#models-and-keys) |
+| [llm-gpu-bundle](bundles/llm-gpu-bundle), x86 Linux only | 3.13, built for CUDA 12.9: Unsloth (it reports nothing to its makers), PEFT, TRL, bitsandbytes, Accelerate, Datasets, Transformers and PyTorch, for fine-tuning | | JupyterLab, `nvtop`, and `nvcc` and the libraries as in `cuda-bundle`; [use the CUDA cache](#nvidia-gpus); [no models](#models-and-keys) |
 | [machine-learning-bundle](bundles/machine-learning-bundle) | 3.14: scikit-learn, XGBoost, LightGBM, SHAP, imbalanced-learn, Feature-engine and category-encoders for binning and encoding, Prophet, Optuna, Dask, Ray (not on Intel Macs; `ray start` reports nothing to its makers), joblib, multiprocess, xarray, Bokeh, pandas, Polars, PyArrow, hermeval | 4.5: tidymodels, xgboost, lightgbm, glmnet, ranger, shapviz, scorecard, smbinning, woeBinning, embed, forecast, fable, prophet, dplyr, arrow | JupyterLab with both languages |
 | [package-building-bundle](bundles/package-building-bundle) | 3.13: ruff, black, mypy, interrogate, pytest, nox, Sphinx, build, twine | 4.5: devtools, roxygen2, testthat, lintr, styler, covr, pkgdown, rcmdcheck | air, uv, pre-commit, codespell, git, gh, a C compiler, what `R CMD check` needs |
 | [pipeline-bundle](bundles/pipeline-bundle) | 3.13: Prefect 3.7, MLflow, Dask, Ray (2.49 on Intel Macs), scikit-learn, pandas, PyArrow | 4.5: targets, tarchetypes, crew, visNetwork, dplyr | JupyterLab with both languages; [where runs are kept](#where-pipelines-keep-their-data) |
@@ -67,7 +68,7 @@ Four small ones each show one thing:
 
 They are for `x86_64-linux`, `aarch64-linux`, `aarch64-darwin` and
 `x86_64-darwin` (Intel Macs). `cuda-bundle` is for the two
-Linux systems, and `gpu-bundle` for `x86_64-linux`.
+Linux systems, and `gpu-bundle` and `llm-gpu-bundle` for `x86_64-linux`.
 
 On an Intel Mac, install Nix 2.35.6: from 2.36 there is no installer for them.
 
@@ -122,6 +123,7 @@ you do not need. With CUDA, the Python packages are the builds that use it, and
 | `gradio` | Python | its apps do not report their use; `GRADIO_ANALYTICS_ENABLED=True` allows it |
 | `transformers` | Python | Hugging Face's libraries do not report their use; `HF_HUB_DISABLE_TELEMETRY=0` allows it |
 | `ray` | Python | does not report its use; `RAY_USAGE_STATS_ENABLED=1` allows it |
+| `unsloth` | Python | does not report its use; `unset UNSLOTH_DISABLE_STATISTICS` in the shell allows it |
 | `emacs`, `vscode`, `vscodium`, `positron` | tools | start with the bundle's Python, R and tools |
 
 For a package that Intel Macs cannot have, `python`, `r` and `system` take a
@@ -156,13 +158,15 @@ in a Nix file: everyone on the machine can read the Nix store.
 
 ### NVIDIA GPUs
 
-`cuda-bundle` has NVIDIA's compiler, and `gpu-bundle` also has PyTorch, TensorFlow
-and other Python packages built for CUDA. A GPU needs its NVIDIA driver, version
-525 or newer, which stays the machine's own.
+`cuda-bundle` has NVIDIA's compiler. `gpu-bundle` also has PyTorch, TensorFlow
+and other Python packages built for CUDA, and `llm-gpu-bundle` those for
+fine-tuning language models. A GPU needs its NVIDIA driver, version 525 or
+newer, which stays the machine's own.
 
-**Before the first `gpu-bundle`,** add the NixOS CUDA cache. The public cache does
-not have these packages, and compiling PyTorch and the others takes hours. It is
-another cache whose builds your machine then trusts. In `/etc/nix/nix.conf`:
+**Before the first `gpu-bundle` or `llm-gpu-bundle`,** add the NixOS CUDA cache.
+The public cache does not have these packages, and compiling PyTorch and the
+others takes hours. It is another cache whose builds your machine then trusts. In
+`/etc/nix/nix.conf`:
 
 ```text
 extra-substituters = https://cache.nixos-cuda.org
@@ -334,6 +338,7 @@ For each bundle, on a machine that has nothing yet:
 | gpu-bundle | 21.4 GB with the CUDA cache | nothing to compile with the CUDA cache; without it PyTorch, torchvision, XGBoost, CuPy, ONNX Runtime and about 25 more | |
 | hermeval-bundle | 0.5 GB | hermeval | hermeval; on Intel also Shiny |
 | llm-bundle | 2.7 GB | 35 R packages, hermeval | 51 R packages, hermeval; on Intel also 25 Python packages, and 3.5 GB to download |
+| llm-gpu-bundle | 12.9 GB with the CUDA cache | xformers and Unsloth with the CUDA cache; without it also PyTorch and more, as for gpu-bundle | |
 | machine-learning-bundle | 2.3 GB | 62 R packages, hermeval, Feature-engine | 139 R packages, hermeval, Feature-engine; on Intel also the Python ones above |
 | package-building-bundle | 1.2 GB | 27 R packages, interrogate | 46 R packages, interrogate |
 | pipeline-bundle | 1.7 GB | 12 R packages, MLflow, Prefect | 20 R packages, MLflow, Prefect; on Intel also the Python ones above |

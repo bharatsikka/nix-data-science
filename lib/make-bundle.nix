@@ -269,6 +269,9 @@ let
     # So do Gradio's apps and Hugging Face's libraries.
     // lib.optionalAttrs (hasPythonPackage "gradio") { GRADIO_ANALYTICS_ENABLED = "False"; }
     // lib.optionalAttrs (hasPythonPackage "transformers") { HF_HUB_DISABLE_TELEMETRY = "1"; }
+    # Unsloth downloads a file for each model it loads, by which its makers count
+    # the kinds of machines. Unset it to allow that.
+    // lib.optionalAttrs (hasPythonPackage "unsloth") { UNSLOTH_DISABLE_STATISTICS = "1"; }
     # PySpark contains all of Spark, so sparklyr uses that copy too.
     // lib.optionalAttrs (hasPythonPackage "pyspark") {
       SPARK_HOME =
