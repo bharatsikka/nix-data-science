@@ -441,48 +441,6 @@ in
     '';
   };
 
-  llm-gpu-bundle = {
-    # The packages have their CUDA builds.
-    packages = ''
-      python - <<'PY'
-      import os
-      from importlib.metadata import version
-      from pathlib import Path
-
-      import bitsandbytes
-      import torch
-      from xformers._cpp_lib import _build_metadata
-
-      assert torch.version.cuda == "12.9", torch.version.cuda
-      assert _build_metadata.cuda_version == 1209, _build_metadata.cuda_version
-      assert list(Path(bitsandbytes.__file__).parent.glob("libbitsandbytes_cuda129*"))
-      assert os.environ["UNSLOTH_DISABLE_STATISTICS"] == "1"
-      print("Unsloth", version("unsloth"))
-      PY
-    '';
-
-    train = tinyTraining;
-
-    # Unsloth stops without a GPU, so it is told that there is one. That is enough
-    # to load it, which changes parts of Transformers, TRL and PEFT, and fails if
-    # their versions do not fit.
-    unsloth = ''
-      python - <<'PY'
-      import torch
-
-      torch.cuda.is_available = lambda: True
-      torch.cuda.device_count = lambda: 1
-      torch.cuda.get_device_capability = lambda device=None: (8, 0)
-      torch.cuda.is_bf16_supported = lambda including_emulation=True: True
-      torch.cuda.mem_get_info = lambda device=None: (8 * 1024**3, 8 * 1024**3)
-
-      from unsloth import FastLanguageModel
-
-      assert FastLanguageModel.from_pretrained
-      PY
-    '';
-  };
-
   machine-learning-bundle = {
     python = ''
       python - <<'PY'
@@ -1136,5 +1094,54 @@ in
       PY
     '';
     tools = "nvtop --version";
+  };
+
+  llm-gpu-bundle = {
+    # The packages have their CUDA builds.
+    packages = ''
+      python - <<'PY'
+      import os
+      from importlib.metadata import version
+      from pathlib import Path
+
+      import bitsandbytes
+      import torch
+      from xformers._cpp_lib import _build_metadata
+
+      assert torch.version.cuda == "12.9", torch.version.cuda
+      assert _build_metadata.cuda_version == 1209, _build_metadata.cuda_version
+      assert list(Path(bitsandbytes.__file__).parent.glob("libbitsandbytes_cuda129*"))
+      assert os.environ["UNSLOTH_DISABLE_STATISTICS"] == "1"
+      print("Unsloth", version("unsloth"))
+      PY
+    '';
+
+    train = tinyTraining;
+
+    # Unsloth stops without a GPU, so it is told that there is one. That is enough
+    # to load it, which changes parts of Transformers, TRL and PEFT, and fails if
+    # their versions do not fit. It does not train.
+    unsloth = ''
+      python - <<'PY'
+      from types import SimpleNamespace
+
+      import torch
+
+      memory = 8 * 1024**3
+      gpu = SimpleNamespace(major=8, minor=0, total_memory=memory, name="none")
+      torch.cuda.is_available = lambda: True
+      torch.cuda.device_count = lambda: 1
+      torch.cuda.current_device = lambda: 0
+      torch.cuda.get_device_capability = lambda device=None: (gpu.major, gpu.minor)
+      torch.cuda.get_device_properties = lambda device=None: gpu
+      torch.cuda.is_bf16_supported = lambda including_emulation=True: True
+      torch.cuda.memory.mem_get_info = lambda device=None: (memory, memory)
+      torch._C._cuda_getCurrentRawStream = lambda device: 0
+
+      from unsloth import FastLanguageModel
+
+      assert FastLanguageModel.from_pretrained
+      PY
+    '';
   };
 }
