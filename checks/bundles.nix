@@ -69,6 +69,48 @@ let
       done
     '';
 
+  # Trains a new, tiny model, as there is no network to download one.
+  tinyTraining = ''
+    python - <<'PY'
+    import os
+
+    from datasets import Dataset
+    from peft import LoraConfig
+    from tokenizers import Tokenizer, models, pre_tokenizers
+    from transformers import LlamaConfig, LlamaForCausalLM, PreTrainedTokenizerFast
+    from trl import SFTConfig, SFTTrainer
+
+    # The bundle turns off the reports.
+    assert os.environ["HF_HUB_DISABLE_TELEMETRY"] == "1"
+
+    words = ["<pad>", "<eos>", "<unk>", "once", "upon", "a", "time"]
+    tokenizer = Tokenizer(models.WordLevel({w: i for i, w in enumerate(words)}, "<unk>"))
+    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+    tokenizer = PreTrainedTokenizerFast(
+        tokenizer_object=tokenizer, pad_token="<pad>", eos_token="<eos>", unk_token="<unk>"
+    )
+    model = LlamaForCausalLM(
+        LlamaConfig(
+            vocab_size=len(words),
+            hidden_size=16,
+            intermediate_size=32,
+            num_hidden_layers=1,
+            num_attention_heads=2,
+        )
+    )
+    trainer = SFTTrainer(
+        model=model,
+        args=SFTConfig(output_dir="out", max_steps=2, report_to="none", use_cpu=True, bf16=False),
+        train_dataset=Dataset.from_dict({"text": ["once upon a time"] * 8}),
+        processing_class=tokenizer,
+        peft_config=LoraConfig(target_modules=["q_proj", "v_proj"], task_type="CAUSAL_LM"),
+    )
+    trainer.train()
+    trainer.save_model("out")
+    assert os.path.exists("out/adapter_model.safetensors")
+    PY
+  '';
+
   # Other builds on a Mac use the same ports.
   freePort = ''
     port="$(python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
@@ -340,47 +382,7 @@ in
       RSCRIPT
     '';
 
-    # Trains a new, tiny model, as there is no network to download one.
-    train = ''
-      python - <<'PY'
-      import os
-
-      from datasets import Dataset
-      from peft import LoraConfig
-      from tokenizers import Tokenizer, models, pre_tokenizers
-      from transformers import LlamaConfig, LlamaForCausalLM, PreTrainedTokenizerFast
-      from trl import SFTConfig, SFTTrainer
-
-      # The bundle turns off the reports.
-      assert os.environ["HF_HUB_DISABLE_TELEMETRY"] == "1"
-
-      words = ["<pad>", "<eos>", "<unk>", "once", "upon", "a", "time"]
-      tokenizer = Tokenizer(models.WordLevel({w: i for i, w in enumerate(words)}, "<unk>"))
-      tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
-      tokenizer = PreTrainedTokenizerFast(
-          tokenizer_object=tokenizer, pad_token="<pad>", eos_token="<eos>", unk_token="<unk>"
-      )
-      model = LlamaForCausalLM(
-          LlamaConfig(
-              vocab_size=len(words),
-              hidden_size=16,
-              intermediate_size=32,
-              num_hidden_layers=1,
-              num_attention_heads=2,
-          )
-      )
-      trainer = SFTTrainer(
-          model=model,
-          args=SFTConfig(output_dir="out", max_steps=2, report_to="none", use_cpu=True, bf16=False),
-          train_dataset=Dataset.from_dict({"text": ["once upon a time"] * 8}),
-          processing_class=tokenizer,
-          peft_config=LoraConfig(target_modules=["q_proj", "v_proj"], task_type="CAUSAL_LM"),
-      )
-      trainer.train()
-      trainer.save_model("out")
-      assert os.path.exists("out/adapter_model.safetensors")
-      PY
-    '';
+    train = tinyTraining;
 
     # Finds a document by its vector, in both languages, and loads the rest.
     search = ''
@@ -1099,5 +1101,54 @@ in
       PY
     '';
     tools = "nvtop --version";
+  };
+
+  llm-gpu-bundle = {
+    # The packages have their CUDA builds.
+    packages = ''
+      python - <<'PY'
+      import os
+      from importlib.metadata import version
+      from pathlib import Path
+
+      import bitsandbytes
+      import torch
+      from xformers._cpp_lib import _build_metadata
+
+      assert torch.version.cuda == "12.9", torch.version.cuda
+      assert _build_metadata.cuda_version == 1209, _build_metadata.cuda_version
+      assert list(Path(bitsandbytes.__file__).parent.glob("libbitsandbytes_cuda129*"))
+      assert os.environ["UNSLOTH_DISABLE_STATISTICS"] == "1"
+      print("Unsloth", version("unsloth"))
+      PY
+    '';
+
+    train = tinyTraining;
+
+    # Unsloth stops without a GPU, so it is told that there is one. That is enough
+    # to load it, which changes parts of Transformers, TRL and PEFT, and fails if
+    # their versions do not fit. It does not train.
+    unsloth = ''
+      python - <<'PY'
+      from types import SimpleNamespace
+
+      import torch
+
+      memory = 8 * 1024**3
+      gpu = SimpleNamespace(major=8, minor=0, total_memory=memory, name="none")
+      torch.cuda.is_available = lambda: True
+      torch.cuda.device_count = lambda: 1
+      torch.cuda.current_device = lambda: 0
+      torch.cuda.get_device_capability = lambda device=None: (gpu.major, gpu.minor)
+      torch.cuda.get_device_properties = lambda device=None: gpu
+      torch.cuda.is_bf16_supported = lambda including_emulation=True: True
+      torch.cuda.memory.mem_get_info = lambda device=None: (memory, memory)
+      torch._C._cuda_getCurrentRawStream = lambda device: 0
+
+      from unsloth import FastLanguageModel
+
+      assert FastLanguageModel.from_pretrained
+      PY
+    '';
   };
 }
