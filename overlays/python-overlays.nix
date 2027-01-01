@@ -52,6 +52,12 @@ in
 
   duckdb = untestedOnIntelMacs prev.duckdb;
 
+  folium = untestedOnIntelMacs prev.folium;
+
+  # Its own tests need mapclassify. With the changed one below, Linux would
+  # build geopandas, pandera and plotnine instead of downloading them.
+  geopandas = untestedOnIntelMacs (prev.geopandas.override { inherit (prev) mapclassify; });
+
   google-cloud-bigquery = untestedOnIntelMacs prev.google-cloud-bigquery;
 
   google-cloud-bigquery-storage = untestedOnIntelMacs prev.google-cloud-bigquery-storage;
@@ -71,6 +77,18 @@ in
   llama-index = pkgs.lib.hiPrio prev.llama-index;
 
   llama-index-core = untestedOnIntelMacs prev.llama-index-core;
+
+  # Two tests compare the picture of a legend with one drawn by another
+  # Matplotlib. nixpkgs leaves them out on Macs only.
+  mapclassify =
+    if pkgs.stdenv.hostPlatform.isLinux then
+      prev.mapclassify.overridePythonAttrs (old: {
+        disabledTestPaths = old.disabledTestPaths ++ [
+          "mapclassify/tests/test_value_by_alpha.py::TestValueByAlphaChoropleth::test_legend"
+        ];
+      })
+    else
+      untestedOnIntelMacs prev.mapclassify;
 
   # nixpkgs builds GitHub's source, which is without the web pages. mlflow-skinny
   # has the same files again, so in an environment this one comes first.
@@ -170,6 +188,12 @@ in
       }
     else
       prev.pyarrow;
+
+  pyogrio = untestedOnIntelMacs prev.pyogrio;
+
+  pyproj = untestedOnIntelMacs prev.pyproj;
+
+  rasterio = untestedOnIntelMacs prev.rasterio;
 
   # The last one with a build for Intel Macs; this is the one for Python 3.13.
   ray =

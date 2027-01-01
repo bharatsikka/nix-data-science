@@ -1,6 +1,14 @@
 # The nixpkgs overlay: programs, in alphabetical order. Python packages are
 # in python-overlays.nix, R packages in r-overlays.nix.
 final: prev: {
+  # nixpkgs' Apache Arrow does not build on Intel Macs. Without it, GDAL cannot
+  # read Parquet files there. Its tests would take long on top of compiling it.
+  gdal =
+    if final.stdenv.hostPlatform.isDarwin && final.stdenv.hostPlatform.isx86_64 then
+      (prev.gdal.override { useArrow = false; }).overrideAttrs { doInstallCheck = false; }
+    else
+      prev.gdal;
+
   hermeval = final.callPackage ../pkgs/hermeval.nix { };
 
   positron = final.callPackage ../pkgs/positron.nix { r = final.rWrapper; };

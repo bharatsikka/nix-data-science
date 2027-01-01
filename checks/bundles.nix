@@ -624,6 +624,87 @@ in
 
   };
 
+  maps-bundle = {
+    # Both languages read the same map file and the same grid, and agree on an
+    # area in square metres, for which they need the coordinate systems.
+    agree = ''
+      cat > square.geojson <<'JSON'
+      {"type": "FeatureCollection", "features": [{"type": "Feature",
+        "properties": {"name": "square"},
+        "geometry": {"type": "Polygon",
+          "coordinates": [[[10, 50], [11, 50], [11, 51], [10, 51], [10, 50]]]}}]}
+      JSON
+      ogr2ogr square.gpkg square.geojson
+
+      python - <<'PY'
+      import geopandas
+      import numpy as np
+      import rasterio
+      from rasterio.transform import from_origin
+
+      square = geopandas.read_file("square.gpkg")
+      assert square.crs.to_epsg() == 4326
+      square.to_parquet("square.parquet")
+      assert geopandas.read_parquet("square.parquet").equals(square)
+      with open("area", "w") as file:
+          print(square.to_crs(3035).area.item(), file=file)
+
+      with rasterio.open(
+          "grid.tif", "w", driver="GTiff", width=3, height=2, count=1, dtype="int32",
+          crs="EPSG:3035", transform=from_origin(0, 200, 100, 100),
+      ) as grid:
+          grid.write(np.arange(6, dtype="int32").reshape(1, 2, 3))
+      PY
+
+      Rscript - <<'RSCRIPT'
+      area <- sf::st_area(sf::st_transform(sf::read_sf("square.gpkg"), 3035))
+      stopifnot(all.equal(as.numeric(area), scan("area")), as.numeric(area) > 7e9)
+
+      grid <- terra::rast("grid.tif")
+      stopifnot(sum(terra::values(grid)) == 15, terra::crs(grid, describe = TRUE)$code == "3035")
+      RSCRIPT
+    '';
+
+    # Without network: the countries come with the bundle, and the background of
+    # a web map is only downloaded by the browser.
+    maps = ''
+      python - <<'PY'
+      import folium
+      import geopandas
+      import mapclassify
+      import matplotlib
+      import pydeck
+      from shapely.geometry import Point
+
+      matplotlib.use("Agg")
+      cities = geopandas.GeoDataFrame(
+          {"people": [3.6, 1.8, 1.5]},
+          geometry=[Point(13.4, 52.5), Point(10, 53.6), Point(11.6, 48.1)],
+          crs=4326,
+      )
+      cities.plot(column="people", scheme="quantiles", k=2).figure.savefig("cities.png")
+      cities.explore(column="people").save("folium.html")
+      layer = pydeck.Layer("ScatterplotLayer", [{"at": [13.4, 52.5]}], get_position="at")
+      pydeck.Deck(layer).to_html("pydeck.html", open_browser=False)
+      PY
+
+      Rscript - <<'RSCRIPT'
+      countries <- rnaturalearth::ne_countries(returnclass = "sf")
+      stopifnot("France" %in% countries$admin)
+      map <- leaflet::addPolygons(leaflet::leaflet(countries))
+      htmlwidgets::saveWidget(map, "leaflet.html", selfcontained = FALSE)
+      library(tmap)
+      tmap_save(tm_shape(countries) + tm_polygons("pop_est"), "tmap.png")
+      ggplot2::ggsave("ggplot2.png", ggplot2::ggplot(countries) + ggplot2::geom_sf())
+      RSCRIPT
+
+      grep -q -i leaflet folium.html
+      grep -q -i leaflet leaflet.html
+      grep -q ScatterplotLayer pydeck.html
+      for map in cities tmap ggplot2; do test -s "$map.png"; done
+    '';
+  };
+
   minimal-bundle = {
     python = "python -c 'import numpy, pandas'";
   };
