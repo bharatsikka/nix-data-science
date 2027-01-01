@@ -127,7 +127,8 @@ pyarrow, and the library that R's arrow would otherwise download while it
 installs.
 
 The public cache still has nothing for Intel Macs that needs Arrow, not even
-only to test itself. Those packages are built without their tests there. All of
+only to test itself. Those packages are built without their tests there, and GDAL
+without Arrow, so that only geopandas reads GeoParquet files. All of
 this applies to Intel Macs alone: an override changes a package's hash, and
 applying it everywhere would make every system build packages that the public
 cache already has.

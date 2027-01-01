@@ -52,6 +52,10 @@ in
 
   duckdb = untestedOnIntelMacs prev.duckdb;
 
+  folium = untestedOnIntelMacs prev.folium;
+
+  geopandas = untestedOnIntelMacs prev.geopandas;
+
   google-cloud-bigquery = untestedOnIntelMacs prev.google-cloud-bigquery;
 
   google-cloud-bigquery-storage = untestedOnIntelMacs prev.google-cloud-bigquery-storage;
@@ -71,6 +75,8 @@ in
   llama-index = pkgs.lib.hiPrio prev.llama-index;
 
   llama-index-core = untestedOnIntelMacs prev.llama-index-core;
+
+  mapclassify = untestedOnIntelMacs prev.mapclassify;
 
   # nixpkgs builds GitHub's source, which is without the web pages. mlflow-skinny
   # has the same files again, so in an environment this one comes first.
@@ -170,6 +176,12 @@ in
       }
     else
       prev.pyarrow;
+
+  pyogrio = untestedOnIntelMacs prev.pyogrio;
+
+  pyproj = untestedOnIntelMacs prev.pyproj;
+
+  rasterio = untestedOnIntelMacs prev.rasterio;
 
   # The last one with a build for Intel Macs; this is the one for Python 3.13.
   ray =
