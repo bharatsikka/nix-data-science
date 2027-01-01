@@ -982,12 +982,74 @@ in
       grep -q "^: R: 42" notes.org
     '';
 
+    # The add-ons are enabled, and jupyterlab-lsp finds a language server for each
+    # language.
+    jupyterlab = ''
+      jupyter labextension list > extensions 2>&1
+      cat extensions
+      for extension in @jupyter-widgets/jupyterlab-manager @jupyterlab/git @jupyter-lsp/jupyterlab-lsp jupyterlab-jupytext nbdime-jupyterlab; do
+        grep -q "$extension .*enabled.*OK" extensions
+      done
+
+      ${freePort}
+      jupyter lab --no-browser --port="$port" --IdentityProvider.token= > server.log 2>&1 &
+      python ${page} "http://127.0.0.1:$port/lab" > /dev/null || { cat server.log; exit 1; }
+      python ${page} "http://127.0.0.1:$port/lsp/status" | tee status.json
+      python - <<'PY'
+      import json
+
+      sessions = json.load(open("status.json"))["sessions"]
+      assert {"pylsp", "r-languageserver"} <= set(sessions), sessions
+      PY
+
+      echo 'print(6 * 7)' > notebook.py
+      jupytext --to ipynb --execute notebook.py
+      grep -q '"42' notebook.ipynb
+      sed 's/6 \* 7/6 * 8/' notebook.ipynb > other.ipynb
+      nbdiff notebook.ipynb other.ipynb | grep -q "6 \* 8"
+    '';
+
+    # Quarto runs the bundle's Python and R, with their packages. It looks for
+    # them with `which`, which the build sandbox does not have.
+    quarto = ''
+      PATH="$PATH:${lib.makeBinPath [ pkgs.which ]}"
+      cat > python.qmd <<'QMD'
+      ```{python}
+      import pandas as pd
+      print("python:", pd.Series([40, 2]).sum())
+      ```
+      QMD
+      cat > r.qmd <<'QMD'
+      ```{r}
+      cat("R:", dplyr::pull(data.frame(x = 42), x))
+      ```
+      QMD
+      # A kernel in the home directory, which does not start, is not used.
+      export JUPYTER_DATA_DIR="$HOME/jupyter"
+      mkdir -p "$JUPYTER_DATA_DIR/kernels/another"
+      echo '{"argv": ["false"], "display_name": "Another", "language": "python"}' \
+        > "$JUPYTER_DATA_DIR/kernels/another/kernel.json"
+      for language in python r; do
+        quarto render "$language.qmd" --to html
+      done
+      grep -q "python: 42" python.html
+      grep -q "R: 42" r.html
+    '';
+
     vscode = ''
       grep -aq -- --disable-updates "$(command -v code)"
-      code --list-extensions > extensions
-      for extension in ms-python.python ms-toolsai.jupyter reditorsupport.r reditorsupport.r-syntax; do
-        grep -qi "^$extension$" extensions
-      done
+      code --list-extensions | tr '[:upper:]' '[:lower:]' | sort > extensions
+      sort > expected <<'LIST'
+      ${lib.concatMapStringsSep "\n" lib.toLower
+        (import ../bundles/workstation-bundle/system-packages.nix).vscodeExtensions
+      }
+      LIST
+      diff expected extensions
+
+      # The R formatter inside the extension is a program of this system.
+      echo 'x<-1' > script.R
+      ${pkgs.vscode-extensions.posit.air-vscode}/share/vscode/extensions/posit.air-vscode/bundled/bin/air format script.R
+      grep -qx "x <- 1" script.R
     '';
 
   }
