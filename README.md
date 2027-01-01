@@ -13,6 +13,7 @@ Python, the R and the versions of single packages are yours to choose.
 | the CUDA version | [environments/cuda-environments.nix](environments/cuda-environments.nix) |
 | the version or the build of a Python package | [overlays/python-overlays.nix](overlays/python-overlays.nix) |
 | the version or the build of an R package | [overlays/r-overlays.nix](overlays/r-overlays.nix) |
+| the VS Code extensions nixpkgs does not have, and their versions | [overlays/default.nix](overlays/default.nix) |
 | a Python package nixpkgs does not have | a file in [pkgs/python-packages/by-name/](pkgs/python-packages/by-name) |
 | an R package nixpkgs does not have | a file in [pkgs/r-packages/by-name/](pkgs/r-packages/by-name) |
 | the nixpkgs everything comes from, and hermeval's version | [pin.json](pin.json), as [below](#update-the-nixpkgs-pin) |
@@ -55,7 +56,7 @@ ways build the same thing.
 | [package-building-bundle](bundles/package-building-bundle) | 3.13: ruff, black, mypy, interrogate, pytest, nox, Sphinx, build, twine | 4.5: devtools, roxygen2, testthat, lintr, styler, covr, pkgdown, rcmdcheck | air, uv, pre-commit, codespell, git, gh, a C compiler, what `R CMD check` needs |
 | [pipeline-bundle](bundles/pipeline-bundle) | 3.13: Prefect 3.7, MLflow, Dask, Ray (2.49 on Intel Macs), scikit-learn, pandas, PyArrow | 4.5: targets, tarchetypes, crew, visNetwork, dplyr | JupyterLab with both languages; [where runs are kept](#where-pipelines-keep-their-data) |
 | [spark-bundle](bundles/spark-bundle) | 3.13: PySpark, pandas, PyArrow | 4.5: sparklyr, dplyr, dbplyr, DBI, arrow | one Spark for both, on Java 17 |
-| [workstation-bundle](bundles/workstation-bundle) | as `analysis-bundle`, pytest | as `analysis-bundle`, devtools, testthat, lintr | Emacs, VS Code, git, gh, jq, ripgrep, csvkit, VisiData; on Macs Positron |
+| [workstation-bundle](bundles/workstation-bundle) | as `analysis-bundle`, pytest, and [JupyterLab's add-ons](#editors) | as `analysis-bundle`, devtools, testthat, lintr | Emacs, [VS Code with extensions](#editors), Quarto 1.8, git, gh, direnv, jq, ripgrep, csvkit, VisiData; on Macs Positron |
 
 Four small ones each show one thing:
 
@@ -136,6 +137,21 @@ function typed into a notebook. `multiprocess` and joblib do.
 `system-packages.nix` can also have `linux` and `darwin`, for tools on one of
 the two only, `emacsPackages` and `vscodeExtensions`. The
 [workstation-bundle](bundles/workstation-bundle/system-packages.nix) uses most of them.
+
+### Editors
+
+`workstation-bundle` sets up its editors for Python, R, notebooks and data files:
+
+| Editor | Comes with |
+|---|---|
+| VS Code | Python and its debugger, Jupyter, R, ruff and Air (they format Python and R), Quarto, Shiny, Nix, direnv, GitLens, and colours and checks for CSV, YAML and TOML files |
+| JupyterLab | Git, completion and diagnostics for both languages, Jupytext (notebooks as text), nbdime (compares notebooks), ipywidgets |
+
+`vscodeExtensions` takes the extensions in nixpkgs by their id, among them those
+for coding agents: `continue.continue`, `saoudrizwan.claude-dev` (Cline) and
+`rooveterinaryinc.roo-cline`. No bundle here has them. One that nixpkgs does not
+have needs a version and a hash in [overlays/default.nix](overlays/default.nix),
+as Quarto's does.
 
 ### Use a coding agent with another bundle
 
@@ -343,7 +359,7 @@ For each bundle, on a machine that has nothing yet:
 | package-building-bundle | 1.2 GB | 27 R packages, interrogate | 46 R packages, interrogate |
 | pipeline-bundle | 1.7 GB | 12 R packages, MLflow, Prefect | 20 R packages, MLflow, Prefect; on Intel also the Python ones above |
 | spark-bundle | 1.7 GB | 7 R packages | 16 R packages |
-| workstation-bundle | 2.1 GB | 58 R packages, Emacs packages | 109 R packages, Emacs packages; on Intel also the Python ones above |
+| workstation-bundle | 2.2 GB | 58 R packages, Emacs packages | 109 R packages, Emacs packages; on Intel also the Python ones above |
 | newer-pandas-bundle | 0.3 GB | pandas 3 | pandas 3 |
 | older-ggplot2-bundle | 0.9 GB | 2 R packages | 10 R packages |
 | older-r-bundle | 1.1 GB | R 4.4 and 16 packages | R 4.4 and 16 packages |

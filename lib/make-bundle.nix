@@ -289,7 +289,7 @@ let
     # The variables travel with the programs, so `nix run` and
     # `nix profile install` behave like the shell.
     postBuild = ''
-      for program in python python3 R Rscript cmake gradio jupyter jupyter-lab mlflow nvcc pandas_profiling prefect ray ydata_profiling emacs code codium positron; do
+      for program in python python3 R Rscript cmake gradio jupyter jupyter-lab jupytext mlflow nvcc pandas_profiling prefect quarto ray ydata_profiling emacs code codium positron; do
         [ -e "$out/bin/$program" ] || continue
         target="$(readlink -f "$out/bin/$program")"
         rm "$out/bin/$program"
