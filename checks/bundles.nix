@@ -2,7 +2,12 @@
 # bundle on PATH.
 { lib, pkgs }:
 let
-  inherit (pkgs.stdenv.hostPlatform) isDarwin isLinux isx86_64;
+  inherit (pkgs.stdenv.hostPlatform)
+    isAarch64
+    isDarwin
+    isLinux
+    isx86_64
+    ;
   isIntelMac = isDarwin && isx86_64;
 
   # The build sandbox has no network, so Spark must not look up the machine's
@@ -19,6 +24,11 @@ let
     patchShebangs --build spark/bin
     export SPARK_HOME="$PWD/spark"
   '';
+
+  # ONNX Runtime reads the kind of processor from /sys, which the build sandbox on
+  # ARM Linux does not have, and then stops Python. nixpkgs leaves out its tests
+  # there too.
+  withOnnxRuntime = lib.optionalString (!(isLinux && isAarch64));
 
   # Starts Ray and runs a function on it.
   ray = ''
@@ -1073,16 +1083,16 @@ in
       assert moviepy.VideoFileClip("video.mp4").size == [64, 48]
       PY
 
-      python - <<'PY'
-      import faster_whisper
-      import pyannote.audio
-      import speechbrain
-      import whisper
-      from pyannote.audio.telemetry.metrics import is_metrics_enabled
+      python -c 'import faster_whisper, speechbrain, whisper'
+      ${withOnnxRuntime ''
+        python - <<'PY'
+        import pyannote.audio
+        from pyannote.audio.telemetry.metrics import is_metrics_enabled
 
-      # The bundle turns off the reports to pyannote's makers.
-      assert not is_metrics_enabled()
-      PY
+        # The bundle turns off the reports to pyannote's makers.
+        assert not is_metrics_enabled()
+        PY
+      ''}
 
       Rscript - <<'RSCRIPT'
       tone <- tuneR::readWave("tone.wav")
@@ -1157,7 +1167,6 @@ in
 
       import camelot
       import docx
-      import markitdown
       import pdfplumber
       import pypdf
       import trafilatura
@@ -1169,11 +1178,7 @@ in
       assert sentence in pypdf.PdfReader("python.pdf").pages[0].extract_text()
       with pdfplumber.open("python.pdf") as pdf:
           assert sentence in pdf.pages[0].extract_text()
-      convert = markitdown.MarkItDown().convert
       assert camelot.__version__
-      assert "| apples | 12 |" in convert("python.docx").text_content
-      assert "The harvest" in convert("python.pptx").text_content
-      assert sentence in convert("python.pdf").text_content
       # The bundle turns off the reports to unstructured's makers.
       assert os.environ["SCARF_NO_ANALYTICS"] == "true"
       assert "The harvest was good." in [str(part) for part in partition_docx("python.docx")]
@@ -1185,6 +1190,16 @@ in
       assert "good this year" in article and "Home" not in article
       PY
 
+      ${withOnnxRuntime ''
+        python - <<'PY'
+        import markitdown
+
+        convert = markitdown.MarkItDown().convert
+        assert "| apples | 12 |" in convert("python.docx").text_content
+        assert "The harvest" in convert("python.pptx").text_content
+        assert "The harvest was good." in convert("python.pdf").text_content
+        PY
+      ''}
       pdftotext python.pdf - | grep -q 'The harvest was good.'
     '';
 
