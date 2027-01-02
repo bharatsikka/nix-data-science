@@ -72,6 +72,16 @@ in
     else
       prev.gsubfn;
 
+  # It also looks for pkg-config in Homebrew's folder, and then fails without the
+  # TIFF library that one names.
+  imager = prev.imager.overrideAttrs (old: {
+    nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.pkg-config ];
+    buildInputs = old.buildInputs ++ [
+      pkgs.fftw
+      pkgs.libtiff
+    ];
+  });
+
   # poppler's pkg-config file requires poppler-data's, which nixpkgs leaves
   # out of this build.
   pdftools = prev.pdftools.overrideAttrs (old: {

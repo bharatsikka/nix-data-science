@@ -24,6 +24,8 @@ in
 {
   accelerate = untestedOnIntelMacs prev.accelerate;
 
+  albumentations = untestedOnIntelMacs prev.albumentations;
+
   # Node.js is there only to compile extensions of your own, and Intel Macs
   # would first compile Node.js itself. Without it, Bokeh looks for `node` on PATH.
   bokeh =
@@ -38,6 +40,8 @@ in
   chromadb = untestedOnIntelMacs prev.chromadb;
 
   cmdstanpy = untestedOnIntelMacs prev.cmdstanpy;
+
+  ctranslate2 = untestedOnIntelMacs prev.ctranslate2;
 
   # Its arrays and data frames are only imported with what its tests need.
   dask =
@@ -69,6 +73,8 @@ in
   # Pydantic AI needs this one and LlamaIndex the older griffe, with the same
   # files. LlamaIndex works with both, so in an environment this one comes first.
   griffelib = pkgs.lib.hiPrio prev.griffelib;
+
+  imageio = untestedOnIntelMacs prev.imageio;
 
   litellm = untestedOnIntelMacs prev.litellm;
 
@@ -112,6 +118,8 @@ in
     prev.mlflow-skinny.overridePythonAttrs { pythonRelaxDeps = [ "starlette" ]; }
   );
 
+  moviepy = untestedOnIntelMacs prev.moviepy;
+
   narwhals = untestedOnIntelMacs prev.narwhals;
 
   optuna = untestedOnIntelMacs prev.optuna;
@@ -133,6 +141,8 @@ in
   });
 
   pandera = untestedOnIntelMacs prev.pandera;
+
+  pdfplumber = untestedOnIntelMacs prev.pdfplumber;
 
   peft = untestedOnIntelMacs prev.peft;
 
@@ -158,6 +168,8 @@ in
   });
 
   py-key-value-aio = untestedOnIntelMacs prev.py-key-value-aio;
+
+  pyannote-audio = untestedOnIntelMacs prev.pyannote-audio;
 
   # On Intel Macs, Apache's own build of the same version.
   pyarrow =
@@ -217,6 +229,8 @@ in
     else
       prev.ray;
 
+  scikit-image = untestedOnIntelMacs prev.scikit-image;
+
   sentence-transformers = untestedOnIntelMacs prev.sentence-transformers;
 
   shiny = untestedOnIntelMacs prev.shiny;
@@ -236,6 +250,10 @@ in
       })
     else
       prev.spacy-loggers;
+
+  speechrecognition = untestedOnIntelMacs prev.speechrecognition;
+
+  tifffile = untestedOnIntelMacs prev.tifffile;
 
   tokenizers = untestedOnIntelMacs prev.tokenizers;
 

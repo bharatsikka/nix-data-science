@@ -988,6 +988,247 @@ in
 
   };
 
+  unstructured-data-bundle = {
+    # Every language finds the same square in a picture, and Tesseract reads the
+    # word in another one. OpenCV comes before PyTorch, which crashes on Macs if
+    # each has its own OpenMP library.
+    images = ''
+      python - <<'PY'
+      import albumentations
+      import cv2
+      import imageio.v3
+      import numpy as np
+      import pytesseract
+      import skimage.measure
+      import timm
+      import torch
+      from PIL import Image, ImageDraw, ImageFont
+      from torchvision.transforms import v2
+
+      square = Image.new("L", (120, 80))
+      ImageDraw.Draw(square).rectangle((30, 20, 69, 59), fill=255)
+      square.save("square.png")
+      pixels = cv2.imread("square.png", cv2.IMREAD_GRAYSCALE)
+      assert cv2.boundingRect(pixels) == (30, 20, 40, 40)
+      region, = skimage.measure.regionprops(skimage.measure.label(pixels))
+      assert region.bbox == (20, 30, 60, 70)
+      assert (imageio.v3.imread("square.png") == pixels).all()
+      flipped = albumentations.HorizontalFlip(p=1)(image=pixels)["image"]
+      assert (flipped == pixels[:, ::-1]).all()
+
+      # A model without its weights, which would be a download.
+      model = timm.create_model("resnet18", pretrained=False, num_classes=3).eval()
+      batch = v2.functional.to_image(square.convert("RGB"))
+      with torch.no_grad():
+          assert model(batch.float()[None]).shape == (1, 3)
+
+      word = Image.new("RGB", (400, 120), "white")
+      font = ImageFont.load_default(size=60)
+      ImageDraw.Draw(word).text((40, 20), "Harvest", "black", font)
+      word.save("word.png")
+      assert pytesseract.image_to_string(word).strip() == "Harvest"
+      PY
+
+      Rscript - <<'RSCRIPT'
+      square <- magick::image_read("square.png")
+      size <- magick::image_info(magick::image_trim(square))
+      stopifnot(size$width == 40, size$height == 40)
+      stopifnot(sum(imager::load.image("square.png") > 0.5) == 1600)
+      stopifnot(trimws(tesseract::ocr("word.png")) == "Harvest")
+      RSCRIPT
+
+      test "$(magick square.png -trim -format '%wx%h' info:)" = 40x40
+      test "$(tesseract word.png - | head -n 1)" = Harvest
+    '';
+
+    # Both languages find the pitch of a tone that ffmpeg makes, and read a video.
+    # The speech packages are only loaded: each needs a model.
+    sound = ''
+      ffmpeg -loglevel error -f lavfi -i sine=frequency=440:duration=1:sample_rate=16000 tone.wav
+      ffmpeg -loglevel error -f lavfi -i testsrc=duration=1:size=64x48:rate=10 video.mp4
+
+      python - <<'PY'
+      import av
+      import librosa
+      import moviepy
+      import noisereduce
+      import numpy as np
+      import pydub
+      import soundfile
+      import torchaudio
+      from torchcodec.decoders import VideoDecoder
+
+      sound, rate = librosa.load("tone.wav", sr=None)
+      assert rate == 16000
+      pitch = np.median(librosa.yin(sound, fmin=100, fmax=1000, sr=rate))
+      assert abs(pitch - 440) < 5
+      assert len(noisereduce.reduce_noise(y=sound, sr=rate)) == len(sound)
+      assert soundfile.info("tone.wav").duration == 1
+      assert pydub.AudioSegment.from_file("tone.wav").duration_seconds == 1
+      assert torchaudio.load("tone.wav")[0].shape == (1, 16000)
+
+      with av.open("video.mp4") as video:
+          assert len(list(video.decode(video=0))) == 10
+      assert len(VideoDecoder("video.mp4")) == 10
+      assert moviepy.VideoFileClip("video.mp4").size == [64, 48]
+      PY
+
+      python - <<'PY'
+      import faster_whisper
+      import pyannote.audio
+      import speechbrain
+      import whisper
+      from pyannote.audio.telemetry.metrics import is_metrics_enabled
+
+      # The bundle turns off the reports to pyannote's makers.
+      assert not is_metrics_enabled()
+      PY
+
+      Rscript - <<'RSCRIPT'
+      tone <- tuneR::readWave("tone.wav")
+      spectrum <- seewave::meanspec(tone, plot = FALSE)
+      pitch <- spectrum[which.max(spectrum[, 2]), 1] * 1000
+      stopifnot(abs(pitch - 440) < 20)
+      RSCRIPT
+
+      sox --info tone.wav | grep -q 16000
+      whisper-cli --help &> /dev/null
+    '';
+
+    # Files that one language writes and the other reads.
+    documents = ''
+      python - <<'PY'
+      import docx
+      import matplotlib
+      import pptx
+
+      matplotlib.use("pdf")
+      import matplotlib.pyplot as plt
+
+      document = docx.Document()
+      document.add_paragraph("The harvest was good.")
+      table = document.add_table(rows=2, cols=2)
+      for cell, text in zip(table._cells, ["fruit", "tons", "apples", "12"]):
+          cell.text = text
+      document.save("python.docx")
+
+      slides = pptx.Presentation()
+      slide = slides.slides.add_slide(slides.slide_layouts[0])
+      slide.shapes.title.text = "The harvest"
+      slides.save("python.pptx")
+
+      figure = plt.figure()
+      figure.text(0.1, 0.5, "The harvest was good.")
+      figure.savefig("python.pdf")
+
+      with open("page.html", "w") as file:
+          file.write(
+              "<html><body><nav>Home</nav><article><h1>Harvest</h1><p>"
+              + "The harvest was good this year. " * 10
+              + "</p></article></body></html>"
+          )
+      PY
+
+      Rscript - <<'RSCRIPT'
+      word <- officer::read_docx("python.docx")
+      stopifnot("The harvest was good." %in% officer::docx_summary(word)$text)
+      fruit <- docxtractr::docx_extract_tbl(docxtractr::read_docx("python.docx"))
+      stopifnot(fruit$tons == "12")
+      stopifnot(grepl("The harvest was good.", pdftools::pdf_text("python.pdf"), fixed = TRUE))
+      page <- rvest::read_html("page.html")
+      stopifnot(rvest::html_text(rvest::html_element(page, "h1")) == "Harvest")
+      word <- officer::body_add_par(officer::read_docx(), "Written in R.")
+      print(word, target = "r.docx")
+      RSCRIPT
+
+      # unstructured would download these two.
+      export AUTO_DOWNLOAD_NLTK=false
+      export NLTK_DATA=${
+        pkgs.symlinkJoin {
+          name = "nltk-data";
+          paths = [
+            pkgs.nltk-data.averaged-perceptron-tagger-eng
+            pkgs.nltk-data.punkt-tab
+          ];
+        }
+      }
+      python - <<'PY'
+      import os
+
+      import camelot
+      import docx
+      import markitdown
+      import pdfplumber
+      import pypdf
+      import trafilatura
+      from bs4 import BeautifulSoup
+      from unstructured.partition.docx import partition_docx
+
+      assert docx.Document("r.docx").paragraphs[-1].text == "Written in R."
+      sentence = "The harvest was good."
+      assert sentence in pypdf.PdfReader("python.pdf").pages[0].extract_text()
+      with pdfplumber.open("python.pdf") as pdf:
+          assert sentence in pdf.pages[0].extract_text()
+      convert = markitdown.MarkItDown().convert
+      assert camelot.__version__
+      assert "| apples | 12 |" in convert("python.docx").text_content
+      assert "The harvest" in convert("python.pptx").text_content
+      assert sentence in convert("python.pdf").text_content
+      # The bundle turns off the reports to unstructured's makers.
+      assert os.environ["SCARF_NO_ANALYTICS"] == "true"
+      assert "The harvest was good." in [str(part) for part in partition_docx("python.docx")]
+
+      with open("page.html") as file:
+          page = file.read()
+      assert BeautifulSoup(page, "html.parser").h1.text == "Harvest"
+      article = trafilatura.extract(page)
+      assert "good this year" in article and "Home" not in article
+      PY
+
+      pdftotext python.pdf - | grep -q 'The harvest was good.'
+    '';
+
+    # With rules only: what has learnt from texts is a download.
+    text = ''
+      cat > texts.txt <<'TEXT'
+      The harvest was good. The apples were sweet.
+      TEXT
+
+      python - <<'PY'
+      import gensim
+      import hdbscan
+      import nltk
+      import numpy as np
+      import sentence_transformers
+      import spacy
+
+      with open("texts.txt") as file:
+          text = file.read().strip()
+      language = spacy.blank("en")
+      language.add_pipe("sentencizer")
+      assert [len(sentence) for sentence in language(text).sents] == [5, 5]
+      words = nltk.tokenize.wordpunct_tokenize(text.lower())
+      assert nltk.FreqDist(words)["the"] == 2
+      dictionary = gensim.corpora.Dictionary([words])
+      assert dictionary.cfs[dictionary.token2id["the"]] == 2
+
+      points = np.random.default_rng(0).normal(size=(100, 2))
+      points[50:] += 20
+      assert len(set(hdbscan.HDBSCAN(min_cluster_size=20).fit_predict(points)) - {-1}) == 2
+      PY
+
+      Rscript - <<'RSCRIPT'
+      text <- data.frame(text = readLines("texts.txt"))
+      words <- tidytext::unnest_tokens(text, word, text)
+      stopifnot(sum(words$word == "the") == 2)
+      counts <- quanteda::dfm(quanteda::tokens(text$text))
+      stopifnot(quanteda::colSums(counts)[["the"]] == 2)
+      library(stm)
+      library(text2vec)
+      RSCRIPT
+    '';
+  };
+
   hermeval-bundle = {
     # A real evaluation: llama.cpp serves a very small model (MIT licence), and
     # hermeval finds that the weights it loaded are the ones in the spec. The

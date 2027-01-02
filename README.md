@@ -57,6 +57,7 @@ ways build the same thing.
 | [package-building-bundle](bundles/package-building-bundle) | 3.13: ruff, black, mypy, interrogate, pytest, nox, Sphinx, build, twine | 4.5: devtools, roxygen2, testthat, lintr, styler, covr, pkgdown, rcmdcheck | air, uv, pre-commit, codespell, git, gh, a C compiler, what `R CMD check` needs |
 | [pipeline-bundle](bundles/pipeline-bundle) | 3.13: Prefect 3.7, MLflow, Dask, Ray (2.49 on Intel Macs), scikit-learn, pandas, PyArrow | 4.5: targets, tarchetypes, crew, visNetwork, dplyr | JupyterLab with both languages; [where runs are kept](#where-pipelines-keep-their-data) |
 | [spark-bundle](bundles/spark-bundle) | 3.13: PySpark, pandas, PyArrow | 4.5: sparklyr, dplyr, dbplyr, DBI, arrow | one Spark for both, on Java 17 |
+| [unstructured-data-bundle](bundles/unstructured-data-bundle) | 3.13: images with OpenCV, Pillow, scikit-image, imageio, albumentations, torchvision, timm and kornia (not on ARM Linux); text in images with EasyOCR and pytesseract; video with PyAV, MoviePy and TorchCodec; audio with librosa, soundfile, torchaudio, pydub and noisereduce; speech with faster-whisper, openai-whisper, pyannote.audio and SpeechBrain; documents with unstructured, pypdf, pdfplumber, camelot, markitdown, python-docx and python-pptx; web pages with Beautiful Soup and trafilatura; text with spaCy, NLTK, gensim, sentence-transformers, HDBSCAN and umap-learn (not on ARM Linux) | 4.5: magick, imager, tesseract, tuneR, seewave, officer, docxtractr, pdftools, rvest, tidytext, quanteda, text2vec, stm, dplyr, ggplot2 | JupyterLab with both languages, FFmpeg, ImageMagick, Tesseract, SoX, Poppler's commands such as `pdftotext`, whisper.cpp; [no models](#models-and-keys) |
 | [workstation-bundle](bundles/workstation-bundle) | as `analysis-bundle`, pytest, and [JupyterLab's add-ons](#editors) | as `analysis-bundle`, devtools, testthat, lintr | Emacs, [VS Code with extensions](#editors), Quarto 1.8, git, gh, direnv, jq, ripgrep, csvkit, VisiData; on Macs Positron |
 
 Four small ones each show one thing:
@@ -126,11 +127,15 @@ you do not need. With CUDA, the Python packages are the builds that use it, and
 | `transformers` | Python | Hugging Face's libraries do not report their use; `HF_HUB_DISABLE_TELEMETRY=0` allows it |
 | `ray` | Python | does not report its use; `RAY_USAGE_STATS_ENABLED=1` allows it |
 | `unsloth` | Python | does not report its use; `unset UNSLOTH_DISABLE_STATISTICS` in the shell allows it |
+| `pyannote-audio` | Python | does not report its use; `PYANNOTE_METRICS_ENABLED=true` allows it |
+| `unstructured` | Python | does not report its use; `SCARF_NO_ANALYTICS=false` allows it |
 | `emacs`, `vscode`, `vscodium`, `positron` | tools | start with the bundle's Python, R and tools |
 
 For a package that Intel Macs cannot have, `python`, `r` and `system` take a
 second list, `notOnIntelMacs`, as in the
-[machine-learning-bundle](bundles/machine-learning-bundle/default.nix).
+[machine-learning-bundle](bundles/machine-learning-bundle/default.nix). `python`
+and `r` also take `notOnArmLinux`, as in the
+[unstructured-data-bundle](bundles/unstructured-data-bundle/default.nix).
 
 On Macs, `multiprocessing` starts each process anew, so it does not find a
 function typed into a notebook. `multiprocess` and joblib do.
@@ -169,6 +174,22 @@ does not change the agents' settings, also not those for reports to their makers
 
 No bundle contains a model. `ollama pull` and Transformers download those you
 ask for, to `~/.ollama` and `~/.cache/huggingface`.
+
+In `unstructured-data-bundle`, most of what understands speech, pictures or
+language downloads a model when you first use it:
+
+| Package | Keeps its models in |
+|---|---|
+| faster-whisper, pyannote.audio, timm, sentence-transformers | `~/.cache/huggingface`; pyannote's need an account at Hugging Face |
+| openai-whisper | `~/.cache/whisper` |
+| torchvision | `~/.cache/torch` |
+| EasyOCR | `~/.EasyOCR` |
+| NLTK | `~/nltk_data`, after `nltk.download`; unstructured downloads two of its files by itself, and `AUTO_DOWNLOAD_NLTK=false` stops that |
+| spaCy, whisper.cpp | where you save the one you download: `spacy.load("/path/to/folder")`, `whisper-cli -m /path/to/file` |
+
+Tesseract comes with the data for its languages. unstructured reads Word,
+PowerPoint and HTML files there, but not PDF files: for those, nixpkgs does not
+have all it needs. pypdf, pdfplumber, camelot and markitdown read them.
 
 API keys come from your own environment, such as `OPENAI_API_KEY`. Never put one
 in a Nix file: everyone on the machine can read the Nix store.
@@ -342,7 +363,7 @@ that build, and builds it on your machine if not. At the pin in this repository:
 | its maker, ready-made | Claude Code (Anthropic), CUDA (NVIDIA), TensorFlow for CUDA and JAX's CUDA part (Google), Java (Azul), VS Code (Microsoft), Positron (Posit, on Macs); on Intel Macs also Arrow (Apache) and Ray 2.49 (Anyscale) |
 | your machine, on every system | R 4.4.3 and its packages, pandas 3.0.6, ggplot2 3.5.2, Crush, hermeval, interrogate, Feature-engine, MLflow, Prefect, ggmagnify, and the R packages the cache does not have, among them arrow, duckdb, DBI, dbplyr and sparklyr |
 | your machine, on Macs | more of the R packages: the cache has fewer for Macs |
-| your machine, on Intel Macs | Altair, great-tables, ydata-profiling, fastexcel, VisiData, Prophet, LlamaIndex and TRL; without Node.js Bokeh; without Arrow GDAL; and without their tests GDAL, folium, geopandas, mapclassify, pyogrio, pyproj, rasterio, DuckDB for Python, the BigQuery client, Shiny, narwhals, pandera, plotnine, Plotly, cmdstanpy, Dask, Optuna, xarray, skops, py-key-value-aio, Transformers, tokenizers, Accelerate, Datasets, PEFT, sentence-transformers, Outlines, LiteLLM, Chroma, Gradio and spaCy |
+| your machine, on Intel Macs | Altair, great-tables, ydata-profiling, fastexcel, VisiData, Prophet, LlamaIndex, TRL, faster-whisper, EasyOCR, markitdown and pyannote.audio's pipeline; without Node.js Bokeh; without Arrow GDAL; and without their tests GDAL, folium, geopandas, mapclassify, pyogrio, pyproj, rasterio, DuckDB for Python, the BigQuery client, Shiny, narwhals, pandera, plotnine, Plotly, cmdstanpy, Dask, Optuna, xarray, skops, py-key-value-aio, Transformers, tokenizers, Accelerate, Datasets, PEFT, sentence-transformers, Outlines, LiteLLM, Chroma, Gradio, spaCy, albumentations, CTranslate2, imageio, MoviePy, pdfplumber, pyannote.audio, scikit-image, SpeechRecognition and tifffile |
 
 For each bundle, on a machine that has nothing yet:
 
@@ -361,6 +382,7 @@ For each bundle, on a machine that has nothing yet:
 | package-building-bundle | 1.2 GB | 27 R packages, interrogate | 46 R packages, interrogate |
 | pipeline-bundle | 1.7 GB | 12 R packages, MLflow, Prefect | 20 R packages, MLflow, Prefect; on Intel also the Python ones above |
 | spark-bundle | 1.7 GB | 7 R packages | 16 R packages |
+| unstructured-data-bundle | 2.7 GB | 36 R packages | 63 R packages; on Intel also the Python ones above |
 | workstation-bundle | 2.2 GB | 58 R packages, Emacs packages | 109 R packages, Emacs packages; on Intel also the Python ones above |
 | newer-pandas-bundle | 0.3 GB | pandas 3 | pandas 3 |
 | older-ggplot2-bundle | 0.9 GB | 2 R packages | 10 R packages |

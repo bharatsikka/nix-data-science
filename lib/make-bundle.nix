@@ -4,7 +4,12 @@
 given: bundle:
 let
   inherit (given.pkgs) lib;
-  inherit (pkgs.stdenv.hostPlatform) isDarwin isLinux isx86_64;
+  inherit (pkgs.stdenv.hostPlatform)
+    isAarch64
+    isDarwin
+    isLinux
+    isx86_64
+    ;
 
   inherit
     (lib.evalModules {
@@ -31,7 +36,10 @@ let
   pkgs = if hasCuda then given.pkgs.pkgsCuda.${cudaEnvironment.package}.pkgs else given.pkgs;
 
   packagesOf =
-    language: language.packages ++ lib.optionals (!(isDarwin && isx86_64)) language.notOnIntelMacs;
+    language:
+    language.packages
+    ++ lib.optionals (!(isLinux && isAarch64)) language.notOnArmLinux
+    ++ lib.optionals (!(isDarwin && isx86_64)) language.notOnIntelMacs;
   hasPythonPackage = name: hasPython && builtins.elem name (packagesOf config.python);
   hasRPackage = name: hasR && builtins.elem name (packagesOf config.r);
 
@@ -269,9 +277,20 @@ let
     # So do Gradio's apps and Hugging Face's libraries.
     // lib.optionalAttrs (hasPythonPackage "gradio") { GRADIO_ANALYTICS_ENABLED = "False"; }
     // lib.optionalAttrs (hasPythonPackage "transformers") { HF_HUB_DISABLE_TELEMETRY = "1"; }
+    # pyannote counts the models and the length of the files. Importing
+    # unstructured reports its version and the kind of machine.
+    // lib.optionalAttrs (hasPythonPackage "pyannote-audio") { PYANNOTE_METRICS_ENABLED = "false"; }
+    // lib.optionalAttrs (hasPythonPackage "unstructured") { SCARF_NO_ANALYTICS = "true"; }
     # Unsloth downloads a file for each model it loads, by which its makers count
     # the kinds of machines. Unset it to allow that.
     // lib.optionalAttrs (hasPythonPackage "unsloth") { UNSLOTH_DISABLE_STATISTICS = "1"; }
+    # On Macs, PyTorch has its own copy of the OpenMP library. Python crashes when
+    # OpenCV or scikit-learn has loaded nixpkgs' before it, so all get that one.
+    // lib.optionalAttrs (isDarwin && hasPythonPackage "torch") {
+      DYLD_LIBRARY_PATH = "${pkgs.linkFarm "libomp" {
+        "libomp.dylib" = "${pkgs.llvmPackages.openmp}/lib/libomp.dylib";
+      }}";
+    }
     # PySpark contains all of Spark, so sparklyr uses that copy too.
     // lib.optionalAttrs (hasPythonPackage "pyspark") {
       SPARK_HOME =
@@ -289,7 +308,7 @@ let
     # The variables travel with the programs, so `nix run` and
     # `nix profile install` behave like the shell.
     postBuild = ''
-      for program in python python3 R Rscript cmake gradio jupyter jupyter-lab jupytext mlflow nvcc pandas_profiling prefect quarto ray ydata_profiling emacs code codium positron; do
+      for program in python python3 R Rscript cmake gradio jupyter jupyter-lab jupytext mlflow nvcc pandas_profiling prefect pyannote-audio quarto ray ydata_profiling emacs code codium positron; do
         [ -e "$out/bin/$program" ] || continue
         target="$(readlink -f "$out/bin/$program")"
         rm "$out/bin/$program"
